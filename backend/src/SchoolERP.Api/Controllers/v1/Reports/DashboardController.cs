@@ -23,8 +23,8 @@ public class DashboardController : ControllerBase
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var activeStudents = await _db.Students.CountAsync(s => s.Status == StudentStatus.Active);
-        var openEnquiries = await _db.Enquiries.CountAsync(e => e.Status != EnquiryStatus.Admitted && e.Status != EnquiryStatus.Lost);
-        var pendingApps = await _db.Applications.CountAsync(a => a.Status == ApplicationStatus.Submitted || a.Status == ApplicationStatus.Verified);
+        var openEnquiries = await _db.Enquiries.CountAsync(e => e.Status != EnquiryStatus.Converted && e.Status != EnquiryStatus.Lost);
+        var pendingApps = await _db.Applications.CountAsync(a => a.Status == ApplicationStatus.Submitted || a.Status == ApplicationStatus.Verification);
 
         var totalCollected = await _db.Receipts
             .Where(r => !r.IsCancelled)

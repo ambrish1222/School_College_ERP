@@ -61,6 +61,9 @@ public interface IAppDbContext
     DbSet<Enquiry> Enquiries { get; }
     DbSet<FollowUp> FollowUps { get; }
     DbSet<Domain.Modules.Admission.Application> Applications { get; }
+    DbSet<ApplicationDocument> ApplicationDocuments { get; }
+    DbSet<SeatMatrix> SeatMatrices { get; }
+    DbSet<StatusHistory> StatusHistories { get; }
 
     // SIS
     DbSet<Student> Students { get; }

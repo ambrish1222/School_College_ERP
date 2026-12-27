@@ -26,6 +26,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/settings/masters.component').then(m => m.MastersComponent)
       },
       {
+        path: 'users-roles',
+        loadComponent: () => import('./features/settings/users-roles.component').then(m => m.UsersRolesComponent)
+      },
+      {
         path: 'admissions',
         loadComponent: () => import('./features/admission/admissions.component').then(m => m.AdmissionsComponent)
       },

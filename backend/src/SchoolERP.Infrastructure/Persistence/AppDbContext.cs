@@ -51,6 +51,9 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<Enquiry> Enquiries => Set<Enquiry>();
     public DbSet<FollowUp> FollowUps => Set<FollowUp>();
     public DbSet<Domain.Modules.Admission.Application> Applications => Set<Domain.Modules.Admission.Application>();
+    public DbSet<ApplicationDocument> ApplicationDocuments => Set<ApplicationDocument>();
+    public DbSet<SeatMatrix> SeatMatrices => Set<SeatMatrix>();
+    public DbSet<StatusHistory> StatusHistories => Set<StatusHistory>();
 
     // SIS
     public DbSet<Student> Students => Set<Student>();
@@ -204,6 +207,19 @@ public class AppDbContext : DbContext, IAppDbContext
             e.ToTable("Application", "adm");
             e.HasIndex(x => new { x.TenantId, x.ApplicationNo }).IsUnique();
             e.Property(x => x.ApplicationNo).HasMaxLength(40).IsRequired();
+        });
+        b.Entity<ApplicationDocument>().ToTable("ApplicationDocument", "adm");
+        b.Entity<SeatMatrix>(e =>
+        {
+            e.ToTable("SeatMatrix", "adm");
+            e.HasIndex(x => new { x.TenantId, x.AcademicYearId, x.ProgramId, x.Category }).IsUnique();
+            e.Property(x => x.Category).HasMaxLength(40).IsRequired();
+            e.Property(x => x.RowVersion).IsRowVersion();
+        });
+        b.Entity<StatusHistory>(e =>
+        {
+            e.ToTable("StatusHistory", "adm");
+            e.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId });
         });
 
         // ===== SIS SCHEMA (sis) =====

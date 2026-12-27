@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SchoolERP.Application.Common.Interfaces;
 using SchoolERP.Application.Common.Security;
+using SchoolERP.Domain.Modules.Admission;
 using SchoolERP.Domain.Modules.Core;
 using SchoolERP.Domain.Modules.Fee;
 using SchoolERP.Domain.Modules.Sis;
@@ -19,6 +20,7 @@ public static class DbSeeder
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<AppDbContext>>();
 
         await db.Database.EnsureCreatedAsync();
+        await EnsureAdmissionSchemaAsync(db);
 
         // 1. Seed Permissions
         var existingCodes = await db.Permissions.Select(p => p.Code).ToListAsync();
@@ -171,6 +173,15 @@ public static class DbSeeder
             var tuition = new FeeHead { TenantId = demoTenant.Id, Name = "Tuition Fee", Code = "TUITION", IsRecurring = true };
             var transport = new FeeHead { TenantId = demoTenant.Id, Name = "Transport Fee", Code = "TRANS", IsRecurring = true };
             db.FeeHeads.AddRange(tuition, transport);
+
+            // Seed Lead Sources
+            db.LeadSources.AddRange(
+                new LeadSource { TenantId = demoTenant.Id, Name = "Walk-in" },
+                new LeadSource { TenantId = demoTenant.Id, Name = "Phone" },
+                new LeadSource { TenantId = demoTenant.Id, Name = "Website" },
+                new LeadSource { TenantId = demoTenant.Id, Name = "Referral" },
+                new LeadSource { TenantId = demoTenant.Id, Name = "Campaign" }
+            );
             await db.SaveChangesAsync();
 
             // Seed one sample Student + Enrollment + Fee Demand
@@ -217,5 +228,72 @@ public static class DbSeeder
             await db.SaveChangesAsync();
             logger.LogInformation("Seeded demo tenant GREENFIELD with admin@greenfieldschool.edu / Admin@123");
         }
+    }
+
+    private static async Task EnsureAdmissionSchemaAsync(AppDbContext db)
+    {
+        const string sql = """
+            IF COL_LENGTH('adm.Enquiry', 'LostReason') IS NULL
+                ALTER TABLE [adm].[Enquiry] ADD [LostReason] nvarchar(max) NULL;
+
+            IF COL_LENGTH('adm.FollowUp', 'Outcome') IS NULL
+                ALTER TABLE [adm].[FollowUp] ADD [Outcome] nvarchar(max) NULL;
+
+            IF OBJECT_ID('adm.ApplicationDocument', 'U') IS NULL
+            CREATE TABLE [adm].[ApplicationDocument] (
+                [Id] bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [ApplicationId] bigint NOT NULL,
+                [DocumentName] nvarchar(max) NOT NULL,
+                [FilePath] nvarchar(max) NULL,
+                [Status] tinyint NOT NULL,
+                [Remarks] nvarchar(max) NULL,
+                [TenantId] int NOT NULL,
+                [CreatedAt] datetime2 NOT NULL,
+                [CreatedBy] bigint NULL,
+                [ModifiedAt] datetime2 NULL,
+                [ModifiedBy] bigint NULL,
+                [IsDeleted] bit NOT NULL,
+                [RowVersion] varbinary(max) NOT NULL DEFAULT 0x
+            );
+
+            IF OBJECT_ID('adm.SeatMatrix', 'U') IS NULL
+            CREATE TABLE [adm].[SeatMatrix] (
+                [Id] bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [AcademicYearId] int NOT NULL,
+                [ProgramId] bigint NOT NULL,
+                [Category] nvarchar(40) NOT NULL,
+                [TotalSeats] int NOT NULL,
+                [FilledSeats] int NOT NULL,
+                [RowVersion] rowversion NOT NULL,
+                [TenantId] int NOT NULL,
+                [CreatedAt] datetime2 NOT NULL,
+                [CreatedBy] bigint NULL,
+                [ModifiedAt] datetime2 NULL,
+                [ModifiedBy] bigint NULL,
+                [IsDeleted] bit NOT NULL
+            );
+
+            IF OBJECT_ID('adm.StatusHistory', 'U') IS NULL
+            CREATE TABLE [adm].[StatusHistory] (
+                [Id] bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [EntityType] nvarchar(max) NOT NULL,
+                [EntityId] bigint NOT NULL,
+                [FromStatus] nvarchar(max) NULL,
+                [ToStatus] nvarchar(max) NOT NULL,
+                [ChangedByUserId] bigint NULL,
+                [ChangedByName] nvarchar(max) NULL,
+                [ChangedOn] datetime2 NOT NULL,
+                [Notes] nvarchar(max) NULL,
+                [TenantId] int NOT NULL,
+                [CreatedAt] datetime2 NOT NULL,
+                [CreatedBy] bigint NULL,
+                [ModifiedAt] datetime2 NULL,
+                [ModifiedBy] bigint NULL,
+                [IsDeleted] bit NOT NULL,
+                [RowVersion] varbinary(max) NOT NULL DEFAULT 0x
+            );
+            """;
+
+        await db.Database.ExecuteSqlRawAsync(sql);
     }
 }
