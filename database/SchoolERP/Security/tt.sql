@@ -1,0 +1,3 @@
+﻿CREATE SCHEMA [tt]
+    AUTHORIZATION [dbo];
+
