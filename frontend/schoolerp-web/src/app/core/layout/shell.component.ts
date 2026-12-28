@@ -93,59 +93,70 @@ interface NavItem {
   styles: [`
     .shell { display: flex; min-height: 100vh; }
     .sidebar {
-      width: 256px;
+      width: 260px;
       flex-shrink: 0;
-      background: linear-gradient(180deg, #0f172a 0%, #111c33 100%);
+      background: linear-gradient(180deg, #0b1120 0%, #0f172a 55%, #111c33 100%);
       color: #e2e8f0;
       display: flex;
       flex-direction: column;
-      padding: 16px 12px;
+      padding: 18px 14px;
       position: sticky;
       top: 0;
       height: 100vh;
       overflow-y: auto;
       z-index: 50;
+      border-right: 1px solid rgba(255, 255, 255, 0.06);
     }
-    .brand { display: flex; align-items: center; gap: 11px; padding: 6px 8px 18px; border-bottom: 1px solid rgba(148,163,184,0.16); }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 18px; border-bottom: 1px solid rgba(148,163,184,0.14); }
     .logo {
-      width: 36px; height: 36px; border-radius: 10px;
-      background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; font-weight: 800;
-      display: grid; place-items: center; font-size: 14px;
-      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+      width: 38px; height: 38px; border-radius: 11px;
+      background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); color: #fff; font-weight: 800;
+      display: grid; place-items: center; font-size: 14px; letter-spacing: -0.02em;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4), inset 0 1px 0 rgba(255,255,255,0.25);
     }
-    .brand-name { font-weight: 700; font-size: 15px; color: #fff; }
-    .brand-sub { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
-    nav { flex: 1; margin-top: 14px; display: flex; flex-direction: column; gap: 14px; }
+    .brand-name { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700; font-size: 16px; color: #fff; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 168px; margin-top: 1px; }
+    nav { flex: 1; margin-top: 16px; display: flex; flex-direction: column; gap: 16px; }
     .nav-group-label {
-      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em;
       color: #64748b; padding: 0 10px 4px;
     }
-    .nav-group { display: flex; flex-direction: column; gap: 2px; }
+    .nav-group { display: flex; flex-direction: column; gap: 3px; }
     .nav-link {
       display: flex; align-items: center; gap: 10px;
-      padding: 9px 11px; border-radius: 8px; color: #cbd5e1;
+      padding: 9px 12px; border-radius: 9px; color: #cbd5e1;
       text-decoration: none; font-size: 13px; font-weight: 500;
-      transition: all 0.15s ease;
+      transition: all 0.16s ease;
     }
-    .nav-icon { font-size: 15px; width: 18px; text-align: center; opacity: 0.85; }
-    .nav-link:hover { background: rgba(255,255,255,0.08); color: #fff; }
-    .nav-link.active { background: #2563eb; color: #fff; font-weight: 600; box-shadow: 0 2px 8px rgba(37,99,235,0.35); }
-    .sidebar-footer { border-top: 1px solid rgba(148,163,184,0.16); padding-top: 12px; margin-top: 12px; }
-    .user-card { display: flex; align-items: center; gap: 10px; padding: 0 6px 10px; }
+    .nav-icon { font-size: 15px; width: 18px; text-align: center; opacity: 0.85; transition: transform 0.16s ease; }
+    .nav-link:hover { background: rgba(255,255,255,0.07); color: #fff; }
+    .nav-link:hover .nav-icon { transform: scale(1.08); }
+    .nav-link.active {
+      background: linear-gradient(90deg, #2563eb 0%, #1d4ed8 100%);
+      color: #fff; font-weight: 600;
+      box-shadow: 0 4px 12px rgba(37,99,235,0.38), inset 0 1px 0 rgba(255,255,255,0.18);
+    }
+    .sidebar-footer { border-top: 1px solid rgba(148,163,184,0.14); padding-top: 14px; margin-top: 14px; }
+    .user-card { display: flex; align-items: center; gap: 10px; padding: 4px 6px 12px; }
     .avatar {
-      width: 32px; height: 32px; border-radius: 999px; background: #1e293b; color: #93c5fd;
+      width: 34px; height: 34px; border-radius: 999px;
+      background: linear-gradient(135deg, #1e293b, #334155); color: #93c5fd;
+      border: 1px solid rgba(147, 197, 253, 0.25);
       display: grid; place-items: center; font-size: 12px; font-weight: 700; flex-shrink: 0;
     }
     .user-meta { min-width: 0; }
-    .user-name { font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-name { font-size: 13px; font-weight: 600; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .user-role { font-size: 11px; color: #94a3b8; }
-    .logout-btn { width: 100%; background: rgba(255,255,255,0.06); color: #e2e8f0; border-color: rgba(148,163,184,0.22); }
-    .logout-btn:hover { background: rgba(255,255,255,0.12); }
+    .logout-btn { width: 100%; background: rgba(255,255,255,0.05); color: #e2e8f0; border-color: rgba(148,163,184,0.2); box-shadow: none; }
+    .logout-btn:hover { background: rgba(255,255,255,0.11); color: #fff; border-color: rgba(148,163,184,0.35); }
 
     .main-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .topbar {
-      height: 54px; background: #fff; border-bottom: 1px solid var(--border);
-      padding: 0 24px; display: flex; align-items: center; justify-content: space-between;
+      height: 58px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
       position: sticky; top: 0; z-index: 30;
     }
     .menu-toggle {
@@ -161,14 +172,15 @@ interface NavItem {
     .clear-tenant {
       border: none; background: transparent; color: #92400e; font-size: 15px; font-weight: 700; cursor: pointer; line-height: 1;
     }
-    .content { flex: 1; padding: 24px; max-width: 1440px; width: 100%; margin: 0 auto; }
+    .content { flex: 1; padding: 28px; max-width: 1440px; width: 100%; margin: 0 auto; }
 
     .toast-stack {
-      position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 2000;
+      position: fixed; bottom: 22px; right: 22px; display: flex; flex-direction: column; gap: 8px; z-index: 2000;
     }
     .toast {
-      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
-      color: #fff; box-shadow: var(--shadow-lg); cursor: pointer; max-width: 360px;
+      padding: 12px 18px; border-radius: 11px; font-size: 13px; font-weight: 600;
+      color: #fff; box-shadow: var(--shadow-lg); cursor: pointer; max-width: 380px;
+      border: 1px solid rgba(255,255,255,0.12);
     }
     .toast-success { background: #059669; }
     .toast-error { background: #dc2626; }
@@ -211,9 +223,6 @@ export class ShellComponent {
 
   groupedNav() {
     const visible = this.navItems.filter(item => {
-      if (this.auth.isInstitutionAdmin()) {
-        return item.route === '/users-roles' && (!item.permission || this.auth.hasPermission(item.permission));
-      }
       if (item.superAdminOnly) return this.auth.isSuperAdmin();
       if (!item.permission) return true;
       return this.auth.hasPermission(item.permission);

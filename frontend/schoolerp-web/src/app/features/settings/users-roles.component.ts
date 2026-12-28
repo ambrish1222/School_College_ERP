@@ -129,18 +129,34 @@ import { ToastService } from '../../core/services/toast.service';
     }
   `,
   styles: [`
-    .roles-layout { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
+    .roles-layout { display: grid; grid-template-columns: 260px 1fr; gap: 18px; align-items: start; }
     .role-item {
-      width: 100%; text-align: left; border: none; background: transparent; padding: 10px;
-      border-radius: 8px; cursor: pointer; display: block; margin-bottom: 2px;
+      width: 100%; text-align: left; border: 1px solid transparent; background: transparent; padding: 11px 12px;
+      border-radius: 10px; cursor: pointer; display: block; margin-bottom: 4px;
+      transition: all 0.15s ease;
     }
-    .role-item:hover { background: var(--surface-alt); }
-    .role-item.active { background: var(--primary-soft); color: var(--primary); }
-    .perm-groups { display: grid; gap: 16px; }
-    .perm-group { border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
-    .perm-module { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--primary); margin-bottom: 10px; }
-    .perm-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-    .perm-check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+    .role-item:hover { background: var(--surface-alt); border-color: var(--border); }
+    .role-item.active {
+      background: var(--primary-soft); color: var(--primary);
+      border-color: rgba(37, 99, 235, 0.22);
+    }
+    .perm-groups { display: grid; gap: 14px; }
+    .perm-group {
+      border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+      background: var(--surface-alt);
+    }
+    .perm-module {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--primary); margin-bottom: 12px;
+    }
+    .perm-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .perm-check {
+      display: flex; align-items: flex-start; gap: 9px; cursor: pointer;
+      padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px solid var(--border);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .perm-check:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+    .perm-check input[type="checkbox"] { margin-top: 2px; accent-color: var(--primary); }
     @media (max-width: 760px) { .roles-layout { grid-template-columns: 1fr; } }
   `]
 })
@@ -166,8 +182,13 @@ export class UsersRolesComponent {
   userForm = { fullName: '', email: '', phone: '', password: '', roleId: 0 };
 
   readonly groupedPermissions = computed(() => {
+    const isTargetSuperAdmin = this.selectedRole()?.name?.toLowerCase() === 'superadmin';
+    const allowSuperAdminPerms = this.auth.isSuperAdmin() && isTargetSuperAdmin;
     const map = new Map<string, any[]>();
     for (const p of this.permissions()) {
+      if (!allowSuperAdminPerms && (p.code === 'SuperAdmin.Tenants.Manage' || p.module?.toLowerCase() === 'superadmin')) {
+        continue;
+      }
       const list = map.get(p.module) ?? [];
       list.push(p);
       map.set(p.module, list);

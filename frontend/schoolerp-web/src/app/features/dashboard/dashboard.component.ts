@@ -143,10 +143,11 @@ import { AuthService } from '../../core/services/auth.service';
     </div>
   `,
   styles: [`
-    .quick-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 18px; }
-    .qa-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .quick-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 20px; }
+    .qa-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
     .qa-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
-    .kpi { border-top: 3px solid var(--primary); }
+    .kpi { border-top: 3px solid var(--primary); transition: transform 0.16s ease, box-shadow 0.16s ease; }
+    .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
     .kpi-blue { border-top-color: #2563eb; }
     .kpi-indigo { border-top-color: #6366f1; }
     .kpi-green { border-top-color: #059669; }

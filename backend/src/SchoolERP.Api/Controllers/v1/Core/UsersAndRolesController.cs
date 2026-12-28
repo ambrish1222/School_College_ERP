@@ -115,7 +115,13 @@ public class UsersAndRolesController : ControllerBase
     [HasPermission(Permissions.RolesManage)]
     public async Task<IActionResult> GetPermissions()
     {
-        var perms = await _db.Permissions.OrderBy(p => p.Module).ThenBy(p => p.Code).ToListAsync();
+        var query = _db.Permissions.AsQueryable();
+        if (!_tenant.IsSuperAdmin)
+        {
+            query = query.Where(p => p.Code != Permissions.SuperAdminTenantsManage);
+        }
+
+        var perms = await query.OrderBy(p => p.Module).ThenBy(p => p.Code).ToListAsync();
         return Ok(perms);
     }
 
@@ -126,17 +132,33 @@ public class UsersAndRolesController : ControllerBase
         var role = await _db.Roles.Include(r => r.RolePermissions).FirstOrDefaultAsync(r => r.Id == roleId);
         if (role is null) return NotFound();
 
-        if (!_tenant.IsSuperAdmin && string.Equals(role.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+        var isTargetSuperAdmin = string.Equals(role.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+
+        if (!_tenant.IsSuperAdmin && isTargetSuperAdmin)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = "Only SuperAdmin can modify SuperAdmin role permissions." });
         }
 
+        var distinctIds = req.PermissionIds.Distinct().ToList();
+        if (!isTargetSuperAdmin)
+        {
+            var superAdminPermId = await _db.Permissions
+                .Where(p => p.Code == Permissions.SuperAdminTenantsManage)
+                .Select(p => p.Id)
+                .FirstOrDefaultAsync();
+
+            if (superAdminPermId > 0 && distinctIds.Contains(superAdminPermId))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = "SuperAdmin.Tenants.Manage permission can only be assigned to the SuperAdmin role." });
+            }
+        }
+
         _db.RolePermissions.RemoveRange(role.RolePermissions);
-        foreach (var pid in req.PermissionIds.Distinct())
+        foreach (var pid in distinctIds)
         {
             _db.RolePermissions.Add(new RolePermission { RoleId = roleId, PermissionId = pid });
         }
         await _db.SaveChangesAsync();
-        return Ok(new { roleId, count = req.PermissionIds.Distinct().Count() });
+        return Ok(new { roleId, count = distinctIds.Count });
     }
 }

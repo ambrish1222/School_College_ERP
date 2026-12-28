@@ -44,23 +44,34 @@ import { AuthService } from '../../core/services/auth.service';
   styles: [`
     .login-page {
       min-height: 100vh; display: grid; place-items: center;
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      background:
+        radial-gradient(circle at 18% 20%, rgba(59, 130, 246, 0.25) 0%, transparent 45%),
+        radial-gradient(circle at 82% 80%, rgba(99, 102, 241, 0.22) 0%, transparent 45%),
+        linear-gradient(135deg, #090f1e 0%, #0f172a 48%, #172554 100%);
       padding: 20px;
     }
-    .login-card { width: 100%; max-width: 420px; padding: 32px; }
-    .brand-row { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
-    .logo {
-      width: 44px; height: 44px; border-radius: 10px; background: #1e3a8a;
-      color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 18px;
+    .login-card {
+      width: 100%; max-width: 430px; padding: 36px;
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(2, 6, 23, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
     }
-    h1 { margin: 0; font-size: 22px; }
-    p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-    label { display: block; font-size: 12px; font-weight: 600; margin: 14px 0 6px; }
-    .submit-btn { width: 100%; justify-content: center; margin-top: 20px; padding: 10px; font-size: 14px; }
-    .error-box { background: #fee2e2; color: #991b1b; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+    .brand-row { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+    .logo {
+      width: 46px; height: 46px; border-radius: 12px;
+      background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+      color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 18px;
+      box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35);
+    }
+    h1 { margin: 0; font-size: 23px; letter-spacing: -0.02em; }
+    p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 14px 0 6px; }
+    .submit-btn { width: 100%; justify-content: center; margin-top: 22px; padding: 11px; font-size: 14px; }
+    .error-box { background: var(--danger-soft); color: #991b1b; padding: 10px 12px; border-radius: 9px; font-size: 13px; border: 1px solid rgba(220,38,38,0.2); }
     .hint {
-      margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border);
-      font-size: 11px; color: var(--muted); display: grid; gap: 4px;
+      margin-top: 22px; padding: 12px 14px; border-radius: 10px;
+      background: var(--surface-alt); border: 1px solid var(--border);
+      font-size: 11.5px; color: var(--muted); display: grid; gap: 5px;
     }
   `]
 })
@@ -78,7 +89,7 @@ export class LoginComponent {
     this.loading.set(true);
     try {
       await this.auth.login(this.email, this.password);
-      this.router.navigateByUrl(this.auth.isInstitutionAdmin() ? '/users-roles' : '/dashboard');
+      this.router.navigateByUrl('/dashboard');
     } catch (err: any) {
       this.error.set(err?.error?.title || 'Invalid credentials or API unavailable.');
     } finally {
