@@ -78,7 +78,7 @@ export class LoginComponent {
     this.loading.set(true);
     try {
       await this.auth.login(this.email, this.password);
-      this.router.navigateByUrl('/dashboard');
+      this.router.navigateByUrl(this.auth.isInstitutionAdmin() ? '/users-roles' : '/dashboard');
     } catch (err: any) {
       this.error.set(err?.error?.title || 'Invalid credentials or API unavailable.');
     } finally {

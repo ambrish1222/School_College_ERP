@@ -211,6 +211,9 @@ export class ShellComponent {
 
   groupedNav() {
     const visible = this.navItems.filter(item => {
+      if (this.auth.isInstitutionAdmin()) {
+        return item.route === '/users-roles' && (!item.permission || this.auth.hasPermission(item.permission));
+      }
       if (item.superAdminOnly) return this.auth.isSuperAdmin();
       if (!item.permission) return true;
       return this.auth.hasPermission(item.permission);

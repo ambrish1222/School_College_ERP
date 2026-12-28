@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/guards/auth.guard';
+import { adminMenuGuard, authGuard } from './core/guards/auth.guard';
 import { ShellComponent } from './core/layout/shell.component';
 
 export const routes: Routes = [
@@ -11,6 +11,7 @@ export const routes: Routes = [
     path: '',
     component: ShellComponent,
     canActivate: [authGuard],
+    canActivateChild: [adminMenuGuard],
     children: [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       {

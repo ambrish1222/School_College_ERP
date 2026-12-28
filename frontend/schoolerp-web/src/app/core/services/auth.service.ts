@@ -34,6 +34,10 @@ export class AuthService {
   readonly activeTenantId = signal<number | null>(this.loadActiveTenantId());
   readonly isAuthenticated = computed(() => !!this.currentUser() && !!this.getAccessToken());
   readonly isSuperAdmin = computed(() => this.currentUser()?.role?.toLowerCase() === 'superadmin');
+  readonly isInstitutionAdmin = computed(() => {
+    const role = this.currentUser()?.role?.toLowerCase();
+    return role === 'institutionadmin' || role === 'admin';
+  });
 
   private loadUser(): AuthUser | null {
     try {

@@ -39,7 +39,7 @@ public static class DbSeeder
         var roleDefs = new (string Name, string Desc, Func<Permission, bool> Grant)[]
         {
             ("SuperAdmin", "Platform administrator with cross-tenant control", _ => true),
-            ("InstitutionAdmin", "Full access inside assigned institution", p => p.Code != Permissions.SuperAdminTenantsManage),
+            ("InstitutionAdmin", "Institution user and role administrator", p => p.Code is Permissions.UsersView or Permissions.UsersManage or Permissions.RolesManage),
             ("Principal", "Management overview, approvals and reports", p => p.Code != Permissions.SuperAdminTenantsManage && p.Code != Permissions.RolesManage),
             ("AdmissionCounsellor", "Manage enquiries, follow-ups and applications", p => p.Module is "Admission" or "Dashboard" || p.Code is Permissions.StudentsView or Permissions.MastersView),
             ("Accountant", "Fee setup, collection, day book and reports", p => p.Module is "Fees" or "Reports" or "Dashboard" || p.Code is Permissions.StudentsView or Permissions.MastersView),
@@ -59,8 +59,20 @@ public static class DbSeeder
                 await db.SaveChangesAsync();
             }
 
+            var allowedPerms = allPermissions.Where(grant).ToList();
+            var allowedPermIds = allowedPerms.Select(p => p.Id).ToHashSet();
+
+            if (name == "InstitutionAdmin")
+            {
+                var toRemove = role.RolePermissions.Where(rp => !allowedPermIds.Contains(rp.PermissionId)).ToList();
+                if (toRemove.Count > 0)
+                {
+                    db.RolePermissions.RemoveRange(toRemove);
+                }
+            }
+
             var currentPermIds = role.RolePermissions.Select(rp => rp.PermissionId).ToHashSet();
-            foreach (var perm in allPermissions.Where(grant))
+            foreach (var perm in allowedPerms)
             {
                 if (!currentPermIds.Contains(perm.Id))
                 {

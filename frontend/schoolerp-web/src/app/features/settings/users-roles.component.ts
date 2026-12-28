@@ -24,7 +24,7 @@ import { ToastService } from '../../core/services/toast.service';
     <div class="tabs">
       <button class="tab" [class.active]="activeTab() === 'users'" (click)="activeTab.set('users')">Users ({{ users().length }})</button>
       @if (auth.hasPermission('Core.Roles.Manage')) {
-        <button class="tab" [class.active]="activeTab() === 'roles'" (click)="activeTab.set('roles')">Roles &amp; Permissions ({{ roles().length }})</button>
+        <button class="tab" [class.active]="activeTab() === 'roles'" (click)="activeTab.set('roles')">Roles &amp; Permissions ({{ visibleRoles().length }})</button>
       }
     </div>
 
@@ -54,7 +54,7 @@ import { ToastService } from '../../core/services/toast.service';
       <div class="roles-layout">
         <div class="card" style="padding:12px;">
           <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted); padding:6px 8px;">Roles</div>
-          @for (r of roles(); track r.id) {
+          @for (r of visibleRoles(); track r.id) {
             <button class="role-item" [class.active]="selectedRole()?.id === r.id" (click)="selectRole(r)">
               <div style="font-weight:600; font-size:13px;">{{ r.name }}</div>
               <div style="font-size:11px; color:var(--muted);">{{ r.permissionIds?.length ?? 0 }} permissions</div>
@@ -114,7 +114,7 @@ import { ToastService } from '../../core/services/toast.service';
               <div class="field">
                 <label class="field-label">Role *</label>
                 <select class="select" [(ngModel)]="userForm.roleId" name="uRole" required>
-                  @for (r of roles(); track r.id) { <option [ngValue]="r.id">{{ r.name }}</option> }
+                  @for (r of visibleRoles(); track r.id) { <option [ngValue]="r.id">{{ r.name }}</option> }
                 </select>
               </div>
               <div class="field"><label class="field-label">Password *</label><input class="input" type="password" [(ngModel)]="userForm.password" name="uPwd" required /></div>
@@ -152,6 +152,11 @@ export class UsersRolesComponent {
   readonly activeTab = signal<'users' | 'roles'>('users');
   readonly users = signal<any[]>([]);
   readonly roles = signal<any[]>([]);
+  readonly visibleRoles = computed(() =>
+    this.auth.isSuperAdmin()
+      ? this.roles()
+      : this.roles().filter(r => r.name?.toLowerCase() !== 'superadmin')
+  );
   readonly permissions = signal<any[]>([]);
   readonly selectedRole = signal<any | null>(null);
   readonly selectedPermIds = signal<Set<number>>(new Set());
@@ -176,8 +181,13 @@ export class UsersRolesComponent {
     this.http.get<any[]>(`${environment.apiBaseUrl}/core/users`).subscribe(v => this.users.set(v));
     this.http.get<any[]>(`${environment.apiBaseUrl}/core/roles`).subscribe(v => {
       this.roles.set(v);
-      if (v.length && !this.userForm.roleId) this.userForm.roleId = v[0].id;
-      if (v.length && !this.selectedRole()) this.selectRole(v[0]);
+      const visible = this.visibleRoles();
+      if (visible.length && !visible.some(r => r.id === this.userForm.roleId)) {
+        this.userForm.roleId = visible[0].id;
+      }
+      if (visible.length && !this.selectedRole()) {
+        this.selectRole(visible[0]);
+      }
     });
     if (this.auth.hasPermission('Core.Roles.Manage')) {
       this.http.get<any[]>(`${environment.apiBaseUrl}/core/permissions`).subscribe(v => this.permissions.set(v));

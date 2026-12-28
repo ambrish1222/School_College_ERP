@@ -60,9 +60,16 @@ public class UsersAndRolesController : ControllerBase
         var role = await _db.Roles.FirstOrDefaultAsync(r => r.Id == req.RoleId);
         if (role is null) return BadRequest(new ProblemDetails { Title = "Invalid role." });
 
+        if (!_tenant.IsSuperAdmin && string.Equals(role.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = "Only SuperAdmin can create another SuperAdmin user." });
+        }
+
+        var isTargetSuperAdmin = string.Equals(role.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+
         var user = new User
         {
-            TenantId = _tenant.TenantId,
+            TenantId = isTargetSuperAdmin ? null : _tenant.TenantId,
             Email = email,
             FullName = req.FullName.Trim(),
             Phone = req.Phone?.Trim(),
@@ -83,8 +90,15 @@ public class UsersAndRolesController : ControllerBase
     [HasPermission(Permissions.UsersView)]
     public async Task<IActionResult> GetRoles()
     {
-        var roles = await _db.Roles
-            .Where(r => r.TenantId == null || r.TenantId == _tenant.TenantId)
+        var query = _db.Roles
+            .Where(r => r.TenantId == null || r.TenantId == _tenant.TenantId);
+
+        if (!_tenant.IsSuperAdmin)
+        {
+            query = query.Where(r => r.Name != "SuperAdmin");
+        }
+
+        var roles = await query
             .Select(r => new
             {
                 r.Id,
@@ -111,6 +125,11 @@ public class UsersAndRolesController : ControllerBase
     {
         var role = await _db.Roles.Include(r => r.RolePermissions).FirstOrDefaultAsync(r => r.Id == roleId);
         if (role is null) return NotFound();
+
+        if (!_tenant.IsSuperAdmin && string.Equals(role.Name, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = "Only SuperAdmin can modify SuperAdmin role permissions." });
+        }
 
         _db.RolePermissions.RemoveRange(role.RolePermissions);
         foreach (var pid in req.PermissionIds.Distinct())
