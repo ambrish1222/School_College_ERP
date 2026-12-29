@@ -60,6 +60,8 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<Guardian> Guardians => Set<Guardian>();
     public DbSet<StudentGuardian> StudentGuardians => Set<StudentGuardian>();
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
+    public DbSet<StudentDocument> StudentDocuments => Set<StudentDocument>();
+    public DbSet<StudentStatusHistory> StudentStatusHistories => Set<StudentStatusHistory>();
 
     // Fee
     public DbSet<FeeHead> FeeHeads => Set<FeeHead>();
@@ -74,6 +76,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<AttendanceSession> AttendanceSessions => Set<AttendanceSession>();
     public DbSet<StudentAttendance> StudentAttendances => Set<StudentAttendance>();
     public DbSet<Holiday> Holidays => Set<Holiday>();
+    public DbSet<AttendanceAudit> AttendanceAudits => Set<AttendanceAudit>();
 
     // Timetable
     public DbSet<Period> Periods => Set<Period>();
@@ -239,6 +242,16 @@ public class AppDbContext : DbContext, IAppDbContext
             e.ToTable("Enrollment", "sis");
             e.HasIndex(x => new { x.TenantId, x.StudentId, x.AcademicYearId });
         });
+        b.Entity<StudentDocument>(e =>
+        {
+            e.ToTable("StudentDocument", "sis");
+            e.HasIndex(x => new { x.TenantId, x.StudentId });
+        });
+        b.Entity<StudentStatusHistory>(e =>
+        {
+            e.ToTable("StudentStatusHistory", "sis");
+            e.HasIndex(x => new { x.TenantId, x.StudentId });
+        });
 
         // ===== FEE SCHEMA (fee) =====
         b.Entity<FeeHead>(e =>
@@ -287,6 +300,11 @@ public class AppDbContext : DbContext, IAppDbContext
         });
         b.Entity<StudentAttendance>().ToTable("StudentAttendance", "att");
         b.Entity<Holiday>().ToTable("Holiday", "att");
+        b.Entity<AttendanceAudit>(e =>
+        {
+            e.ToTable("AttendanceAudit", "att");
+            e.HasIndex(x => new { x.TenantId, x.SessionId, x.StudentId });
+        });
 
         // ===== TIMETABLE SCHEMA (tt) =====
         b.Entity<Period>().ToTable("Period", "tt");

@@ -20,6 +20,9 @@ public class AttendanceSession : BaseEntity
     public DateOnly Date { get; set; }
     public int? PeriodNo { get; set; }
     public long? MarkedByUserId { get; set; }
+    public string? MarkedByName { get; set; }
+    public DateTime? MarkedOn { get; set; }
+    public bool IsLocked { get; set; }
 
     public ICollection<StudentAttendance> Entries { get; set; } = new List<StudentAttendance>();
 }
@@ -40,4 +43,16 @@ public class Holiday : BaseEntity
     public DateOnly Date { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+}
+
+public class AttendanceAudit : BaseEntity
+{
+    public long SessionId { get; set; }
+    public long StudentId { get; set; }
+    public string? OldStatus { get; set; }
+    public string NewStatus { get; set; } = string.Empty;
+    public string? Reason { get; set; }
+    public long? ChangedByUserId { get; set; }
+    public string? ChangedByName { get; set; }
+    public DateTime ChangedOn { get; set; } = DateTime.UtcNow;
 }

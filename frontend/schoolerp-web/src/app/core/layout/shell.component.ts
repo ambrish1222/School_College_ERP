@@ -156,7 +156,7 @@ interface NavItem {
       background: rgba(255, 255, 255, 0.86);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
-      padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
       position: sticky; top: 0; z-index: 30;
     }
     .menu-toggle {
@@ -172,7 +172,7 @@ interface NavItem {
     .clear-tenant {
       border: none; background: transparent; color: #92400e; font-size: 15px; font-weight: 700; cursor: pointer; line-height: 1;
     }
-    .content { flex: 1; padding: 28px; max-width: 1440px; width: 100%; margin: 0 auto; }
+    .content { flex: 1; padding: 18px 20px; width: 100%; }
 
     .toast-stack {
       position: fixed; bottom: 22px; right: 22px; display: flex; flex-direction: column; gap: 8px; z-index: 2000;
@@ -193,7 +193,7 @@ interface NavItem {
       .sidebar { position: fixed; left: -270px; transition: left 0.2s ease; }
       .sidebar.open { left: 0; }
       .sidebar-backdrop { display: block; position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 40; }
-      .content { padding: 16px; }
+      .content { padding: 12px; }
     }
   `]
 })

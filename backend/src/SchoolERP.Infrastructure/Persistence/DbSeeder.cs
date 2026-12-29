@@ -21,6 +21,8 @@ public static class DbSeeder
 
         await db.Database.EnsureCreatedAsync();
         await EnsureAdmissionSchemaAsync(db);
+        await EnsureSisSchemaAsync(db);
+        await EnsureAttendanceSchemaAsync(db);
 
         // 1. Seed Permissions
         var existingCodes = await db.Permissions.Select(p => p.Code).ToListAsync();
@@ -284,6 +286,96 @@ public static class DbSeeder
                 [ChangedByName] nvarchar(max) NULL,
                 [ChangedOn] datetime2 NOT NULL,
                 [Notes] nvarchar(max) NULL,
+                [TenantId] int NOT NULL,
+                [CreatedAt] datetime2 NOT NULL,
+                [CreatedBy] bigint NULL,
+                [ModifiedAt] datetime2 NULL,
+                [ModifiedBy] bigint NULL,
+                [IsDeleted] bit NOT NULL,
+                [RowVersion] varbinary(max) NOT NULL DEFAULT 0x
+            );
+            """;
+
+        await db.Database.ExecuteSqlRawAsync(sql);
+    }
+
+    private static async Task EnsureSisSchemaAsync(AppDbContext db)
+    {
+        const string sql = """
+            IF COL_LENGTH('sis.Student', 'Category') IS NULL
+                ALTER TABLE [sis].[Student] ADD [Category] nvarchar(40) NULL;
+            IF COL_LENGTH('sis.Student', 'PhotoUrl') IS NULL
+                ALTER TABLE [sis].[Student] ADD [PhotoUrl] nvarchar(max) NULL;
+            IF COL_LENGTH('sis.Student', 'ApplicationId') IS NULL
+                ALTER TABLE [sis].[Student] ADD [ApplicationId] bigint NULL;
+            IF COL_LENGTH('sis.Student', 'ApaarId') IS NULL
+                ALTER TABLE [sis].[Student] ADD [ApaarId] nvarchar(40) NULL;
+            IF COL_LENGTH('sis.Student', 'UdisePen') IS NULL
+                ALTER TABLE [sis].[Student] ADD [UdisePen] nvarchar(40) NULL;
+            IF COL_LENGTH('sis.Student', 'DirectAdmissionReason') IS NULL
+                ALTER TABLE [sis].[Student] ADD [DirectAdmissionReason] nvarchar(max) NULL;
+
+            IF OBJECT_ID('sis.StudentDocument', 'U') IS NULL
+            CREATE TABLE [sis].[StudentDocument] (
+                [Id] bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [StudentId] bigint NOT NULL,
+                [DocumentType] nvarchar(120) NOT NULL,
+                [FilePath] nvarchar(max) NULL,
+                [VerificationStatus] tinyint NOT NULL,
+                [Remarks] nvarchar(max) NULL,
+                [TenantId] int NOT NULL,
+                [CreatedAt] datetime2 NOT NULL,
+                [CreatedBy] bigint NULL,
+                [ModifiedAt] datetime2 NULL,
+                [ModifiedBy] bigint NULL,
+                [IsDeleted] bit NOT NULL,
+                [RowVersion] varbinary(max) NOT NULL DEFAULT 0x
+            );
+
+            IF OBJECT_ID('sis.StudentStatusHistory', 'U') IS NULL
+            CREATE TABLE [sis].[StudentStatusHistory] (
+                [Id] bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [StudentId] bigint NOT NULL,
+                [FromStatus] nvarchar(40) NULL,
+                [ToStatus] nvarchar(40) NOT NULL,
+                [Reason] nvarchar(max) NULL,
+                [ChangedByUserId] bigint NULL,
+                [ChangedByName] nvarchar(max) NULL,
+                [ChangedOn] datetime2 NOT NULL,
+                [TenantId] int NOT NULL,
+                [CreatedAt] datetime2 NOT NULL,
+                [CreatedBy] bigint NULL,
+                [ModifiedAt] datetime2 NULL,
+                [ModifiedBy] bigint NULL,
+                [IsDeleted] bit NOT NULL,
+                [RowVersion] varbinary(max) NOT NULL DEFAULT 0x
+            );
+            """;
+
+        await db.Database.ExecuteSqlRawAsync(sql);
+    }
+
+    private static async Task EnsureAttendanceSchemaAsync(AppDbContext db)
+    {
+        const string sql = """
+            IF COL_LENGTH('att.AttendanceSession', 'MarkedByName') IS NULL
+                ALTER TABLE [att].[AttendanceSession] ADD [MarkedByName] nvarchar(150) NULL;
+            IF COL_LENGTH('att.AttendanceSession', 'MarkedOn') IS NULL
+                ALTER TABLE [att].[AttendanceSession] ADD [MarkedOn] datetime2 NULL;
+            IF COL_LENGTH('att.AttendanceSession', 'IsLocked') IS NULL
+                ALTER TABLE [att].[AttendanceSession] ADD [IsLocked] bit NOT NULL DEFAULT 0;
+
+            IF OBJECT_ID('att.AttendanceAudit', 'U') IS NULL
+            CREATE TABLE [att].[AttendanceAudit] (
+                [Id] bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                [SessionId] bigint NOT NULL,
+                [StudentId] bigint NOT NULL,
+                [OldStatus] nvarchar(40) NULL,
+                [NewStatus] nvarchar(40) NOT NULL,
+                [Reason] nvarchar(max) NULL,
+                [ChangedByUserId] bigint NULL,
+                [ChangedByName] nvarchar(max) NULL,
+                [ChangedOn] datetime2 NOT NULL,
                 [TenantId] int NOT NULL,
                 [CreatedAt] datetime2 NOT NULL,
                 [CreatedBy] bigint NULL,

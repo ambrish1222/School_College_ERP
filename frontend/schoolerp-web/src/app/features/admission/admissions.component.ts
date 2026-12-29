@@ -2,6 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
+import * as XLSX from 'xlsx';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -17,56 +20,84 @@ import { ToastService } from '../../core/services/toast.service';
         <p>Enquiry → Follow-up → Application → Document Verification → Approval → Admit to SIS.</p>
       </div>
       <div class="header-actions">
+        <button class="btn btn-outline" (click)="exportExcel()" [disabled]="exporting()">
+          {{ exporting() === 'excel' ? 'Exporting...' : '📊 Export Excel' }}
+        </button>
+        <button class="btn btn-outline" (click)="exportPdf()" [disabled]="exporting()">
+          {{ exporting() === 'pdf' ? 'Exporting...' : '📄 Export PDF' }}
+        </button>
         @if (auth.hasPermission('Admission.Manage')) {
+          <button class="btn btn-outline" (click)="openBulkUpload()">⬆ Bulk Upload</button>
           <button class="btn btn-primary" (click)="openNewEnquiry()">+ New Enquiry</button>
         }
       </div>
     </div>
 
-    <!-- Clickable KPI Filter Chips -->
-    <div class="kpi-chips">
-      <button class="kpi-chip" [class.active]="activeChip() === 'new'" (click)="toggleChip('new')">
-        <span class="chip-dot dot-blue"></span>
-        <span>New: <strong>{{ stats().newCount }}</strong></span>
+    <!-- Clickable KPI Stat Cards -->
+    <div class="crm-kpi-grid">
+      <button class="crm-kpi-card kpi-blue" [class.active]="activeChip() === 'new'" (click)="toggleChip('new')">
+        <div class="crm-kpi-top">
+          <span class="crm-kpi-label">New Enquiries</span>
+          <span class="crm-kpi-icon icon-blue">✨</span>
+        </div>
+        <div class="crm-kpi-val">{{ stats().newCount }}</div>
+        <div class="crm-kpi-sub">Awaiting first contact</div>
       </button>
-      <button class="kpi-chip" [class.active]="activeChip() === 'today'" (click)="toggleChip('today')">
-        <span class="chip-dot dot-amber"></span>
-        <span>Due today: <strong>{{ stats().dueTodayCount }}</strong></span>
+
+      <button class="crm-kpi-card kpi-amber" [class.active]="activeChip() === 'today'" (click)="toggleChip('today')">
+        <div class="crm-kpi-top">
+          <span class="crm-kpi-label">Due Today</span>
+          <span class="crm-kpi-icon icon-amber">⏰</span>
+        </div>
+        <div class="crm-kpi-val">{{ stats().dueTodayCount }}</div>
+        <div class="crm-kpi-sub">Scheduled follow-ups</div>
       </button>
-      <button class="kpi-chip" [class.active]="activeChip() === 'overdue'" (click)="toggleChip('overdue')">
-        <span class="chip-dot dot-red"></span>
-        <span>Overdue: <strong>{{ stats().overdueCount }}</strong></span>
+
+      <button class="crm-kpi-card kpi-red" [class.active]="activeChip() === 'overdue'" (click)="toggleChip('overdue')">
+        <div class="crm-kpi-top">
+          <span class="crm-kpi-label">Overdue</span>
+          <span class="crm-kpi-icon icon-red">⚠️</span>
+        </div>
+        <div class="crm-kpi-val">{{ stats().overdueCount }}</div>
+        <div class="crm-kpi-sub">Needs immediate attention</div>
       </button>
-      <button class="kpi-chip" [class.active]="activeChip() === 'admitted'" (click)="toggleChip('admitted')">
-        <span class="chip-dot dot-green"></span>
-        <span>Admitted: <strong>{{ stats().admittedCount }}</strong></span>
+
+      <button class="crm-kpi-card kpi-green" [class.active]="activeChip() === 'admitted'" (click)="toggleChip('admitted')">
+        <div class="crm-kpi-top">
+          <span class="crm-kpi-label">Admitted</span>
+          <span class="crm-kpi-icon icon-green">🎓</span>
+        </div>
+        <div class="crm-kpi-val">{{ stats().admittedCount }}</div>
+        <div class="crm-kpi-sub">Enrolled in SIS</div>
       </button>
-      @if (activeChip()) {
-        <button class="btn btn-ghost btn-sm" (click)="clearFilters()">Clear filter</button>
-      }
     </div>
 
     <!-- Tabs -->
     <div class="tabs">
       <button class="tab" [class.active]="activeTab() === 'enquiries'" (click)="activeTab.set('enquiries')">
-        Enquiries ({{ enquiriesTotal() }})
+        <span>📋 Enquiries</span>
+        <span class="tab-count">{{ enquiriesTotal() }}</span>
       </button>
       <button class="tab" [class.active]="activeTab() === 'applications'" (click)="activeTab.set('applications')">
-        Applications ({{ applications().length }})
+        <span>📄 Applications</span>
+        <span class="tab-count">{{ applications().length }}</span>
       </button>
       <button class="tab" [class.active]="activeTab() === 'followups'" (click)="activeTab.set('followups'); loadFollowUpQueues()">
-        Follow-ups
+        <span>📞 Follow-ups</span>
       </button>
       <button class="tab" [class.active]="activeTab() === 'seats'" (click)="activeTab.set('seats'); loadSeatMatrix()">
-        Seat Matrix
+        <span>🪑 Seat Matrix</span>
       </button>
     </div>
 
     @switch (activeTab()) {
       @case ('enquiries') {
-        <div class="card" style="margin-bottom:14px; padding:14px;">
+        <div class="card filter-card">
           <div class="filter-bar">
-            <input class="input" [(ngModel)]="search" (ngModelChange)="page = 1; loadEnquiries()" placeholder="Search student, guardian, phone, ENQ no..." />
+            <div class="search-wrap">
+              <span class="search-icon">🔍</span>
+              <input class="input search-input" [(ngModel)]="search" (ngModelChange)="page = 1; loadEnquiries()" placeholder="Search student, guardian, phone, ENQ no..." />
+            </div>
             <select class="select" [(ngModel)]="filterProgramId" (ngModelChange)="page = 1; loadEnquiries()">
               <option [ngValue]="null">All Courses</option>
               @for (p of programs(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
@@ -89,6 +120,11 @@ import { ToastService } from '../../core/services/toast.service';
               @for (u of users(); track u.id) { <option [ngValue]="u.id">{{ u.fullName }}</option> }
             </select>
           </div>
+          @if (activeChip() || search || filterProgramId || filterStatus || filterSourceId || filterCounsellorId) {
+            <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+              <button class="btn btn-ghost btn-sm" (click)="clearFilters()">✕ Clear all filters</button>
+            </div>
+          }
         </div>
 
         <div class="card">
@@ -108,10 +144,15 @@ import { ToastService } from '../../core/services/toast.service';
               <tbody>
                 @for (e of enquiries(); track e.id) {
                   <tr class="clickable-row" (click)="openEnquiryDrawer(e)">
-                    <td><strong>{{ e.enquiryNo }}</strong></td>
+                    <td><span class="enq-code">{{ e.enquiryNo }}</span></td>
                     <td>
-                      <div><strong>{{ e.studentName }}</strong></div>
-                      <div style="font-size:11px; color:var(--muted);">{{ e.programId ? programName(e.programId) : 'Course not selected' }}</div>
+                      <div class="stu-cell">
+                        <div class="stu-avatar">{{ (e.studentName || 'S').charAt(0).toUpperCase() }}</div>
+                        <div>
+                          <div style="font-weight:600; color:var(--text);">{{ e.studentName }}</div>
+                          <div style="font-size:11.5px; color:var(--muted);">{{ e.programId ? programName(e.programId) : 'Course not selected' }}</div>
+                        </div>
+                      </div>
                     </td>
                     <td>
                       <div>{{ e.guardianName }}</div>
@@ -137,12 +178,18 @@ import { ToastService } from '../../core/services/toast.service';
                             <button class="btn btn-primary btn-sm" (click)="openConvert(e)">Convert</button>
                           }
                           <div class="menu-wrap">
-                            <button class="btn btn-ghost btn-sm" (click)="toggleRowMenu(e.id)" aria-label="More actions">⋮</button>
+                            <button class="btn btn-ghost btn-sm" (click)="toggleRowMenu(e.id, $event)" aria-label="More actions">⋮</button>
                             @if (openMenuId() === e.id) {
-                              <div class="dropdown-menu" (click)="openMenuId.set(null)">
-                                <button (click)="openFollowUp(e)">Log Follow-up</button>
-                                <button (click)="openConvert(e)">Convert to Application</button>
-                                <button class="danger" (click)="openMarkLost(e)">Mark as Lost</button>
+                              <div class="menu-backdrop" (click)="openMenuId.set(null)"></div>
+                              <div class="dropdown-menu"
+                                   [class.upwards]="menuPos().upwards"
+                                   [style.top.px]="menuPos().top"
+                                   [style.right.px]="menuPos().right"
+                                   (click)="openMenuId.set(null)">
+                                <button (click)="openFollowUp(e)"><span class="dm-icon">📞</span> Log Follow-up</button>
+                                <button (click)="openConvert(e)"><span class="dm-icon">🎓</span> Convert to Application</button>
+                                <div class="dm-divider"></div>
+                                <button class="danger" (click)="openMarkLost(e)"><span class="dm-icon">✕</span> Mark as Lost</button>
                               </div>
                             }
                           </div>
@@ -179,8 +226,13 @@ import { ToastService } from '../../core/services/toast.service';
               <tbody>
                 @for (a of applications(); track a.id) {
                   <tr class="clickable-row" (click)="openAppDrawer(a)">
-                    <td><strong>{{ a.applicationNo }}</strong></td>
-                    <td><strong>{{ a.firstName }} {{ a.lastName || '' }}</strong></td>
+                    <td><span class="enq-code">{{ a.applicationNo }}</span></td>
+                    <td>
+                      <div class="stu-cell">
+                        <div class="stu-avatar">{{ (a.firstName || 'A').charAt(0).toUpperCase() }}</div>
+                        <div style="font-weight:600; color:var(--text);">{{ a.firstName }} {{ a.lastName || '' }}</div>
+                      </div>
+                    </td>
                     <td>
                       <div>{{ a.guardianName }}</div>
                       <div style="font-size:11px; color:var(--muted);">{{ a.phone }}</div>
@@ -215,46 +267,68 @@ import { ToastService } from '../../core/services/toast.service';
 
       @case ('followups') {
         <div class="grid-2">
-          <div class="card">
+          <div class="card queue-card queue-overdue">
             <div class="card-header">
-              <div><h3 class="card-title" style="color:var(--danger);">Overdue Follow-ups ({{ overdueQueue().length }})</h3><p class="card-subtitle">Needs immediate attention</p></div>
+              <div>
+                <h3 class="card-title" style="color:var(--danger);">⚠️ Overdue Follow-ups ({{ overdueQueue().length }})</h3>
+                <p class="card-subtitle">Needs immediate attention</p>
+              </div>
             </div>
             <div class="table-wrap">
               <table class="table">
-                <thead><tr><th>Student</th><th>Phone</th><th>Due</th><th>Action</th></tr></thead>
+                <thead><tr><th>Student</th><th>Phone</th><th>Due</th><th style="text-align:right;">Action</th></tr></thead>
                 <tbody>
                   @for (e of overdueQueue(); track e.id) {
                     <tr>
-                      <td><strong>{{ e.studentName }}</strong><div style="font-size:11px; color:var(--muted);">{{ e.enquiryNo }}</div></td>
+                      <td>
+                        <div class="stu-cell">
+                          <div class="stu-avatar">{{ (e.studentName || 'S').charAt(0).toUpperCase() }}</div>
+                          <div>
+                            <div style="font-weight:600;">{{ e.studentName }}</div>
+                            <div style="font-size:11px; color:var(--muted);">{{ e.enquiryNo }}</div>
+                          </div>
+                        </div>
+                      </td>
                       <td>{{ e.phone }}</td>
                       <td><span class="overdue-text">{{ formatFollowUpDate(e.nextFollowUpDate) }}</span></td>
-                      <td><button class="btn btn-outline btn-sm" (click)="openFollowUp(e)">Log Call</button></td>
+                      <td style="text-align:right;"><button class="btn btn-outline btn-sm" (click)="openFollowUp(e)">📞 Log Call</button></td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="4" class="empty-state">No overdue follow-ups.</td></tr>
+                    <tr><td colspan="4" class="empty-state"><strong>All caught up!</strong>No overdue follow-ups.</td></tr>
                   }
                 </tbody>
               </table>
             </div>
           </div>
 
-          <div class="card">
+          <div class="card queue-card queue-today">
             <div class="card-header">
-              <div><h3 class="card-title">Due Today ({{ todayQueue().length }})</h3><p class="card-subtitle">Scheduled for today</p></div>
+              <div>
+                <h3 class="card-title" style="color:var(--warning);">⏰ Due Today ({{ todayQueue().length }})</h3>
+                <p class="card-subtitle">Scheduled for today</p>
+              </div>
             </div>
             <div class="table-wrap">
               <table class="table">
-                <thead><tr><th>Student</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>Student</th><th>Phone</th><th>Status</th><th style="text-align:right;">Action</th></tr></thead>
                 <tbody>
                   @for (e of todayQueue(); track e.id) {
                     <tr>
-                      <td><strong>{{ e.studentName }}</strong><div style="font-size:11px; color:var(--muted);">{{ e.enquiryNo }}</div></td>
+                      <td>
+                        <div class="stu-cell">
+                          <div class="stu-avatar">{{ (e.studentName || 'S').charAt(0).toUpperCase() }}</div>
+                          <div>
+                            <div style="font-weight:600;">{{ e.studentName }}</div>
+                            <div style="font-size:11px; color:var(--muted);">{{ e.enquiryNo }}</div>
+                          </div>
+                        </div>
+                      </td>
                       <td>{{ e.phone }}</td>
                       <td><span class="badge">{{ enquiryStatusLabel(e.status) }}</span></td>
-                      <td><button class="btn btn-primary btn-sm" (click)="openFollowUp(e)">Log Call</button></td>
+                      <td style="text-align:right;"><button class="btn btn-primary btn-sm" (click)="openFollowUp(e)">📞 Log Call</button></td>
                     </tr>
                   } @empty {
-                    <tr><td colspan="4" class="empty-state">No follow-ups due today.</td></tr>
+                    <tr><td colspan="4" class="empty-state"><strong>Nothing scheduled</strong>No follow-ups due today.</td></tr>
                   }
                 </tbody>
               </table>
@@ -266,14 +340,36 @@ import { ToastService } from '../../core/services/toast.service';
       @case ('seats') {
         <div class="card">
           <div class="card-header">
-            <div><h3 class="card-title">Seat Matrix</h3><p class="card-subtitle">Track capacity and filled seats per course</p></div>
-            @if (auth.hasPermission('Admission.Manage')) {
-              <button class="btn btn-primary btn-sm" (click)="showSeatModal.set(true)">+ Set Course Seats</button>
-            }
+            <div>
+              <h3 class="card-title">Seat Matrix</h3>
+              <p class="card-subtitle">Track intake capacity and filled seats per course</p>
+            </div>
+            <div class="header-actions">
+              @if (seatMatrix().length > 0) {
+                <span class="badge badge-neutral">Total: {{ seatTotals().total }}</span>
+                <span class="badge">Filled: {{ seatTotals().filled }}</span>
+                <span class="badge badge-success">Available: {{ seatTotals().available }}</span>
+              }
+              @if (auth.hasPermission('Admission.Manage')) {
+                <button class="btn btn-primary btn-sm" (click)="openNewSeatModal()">+ Set Course Seats</button>
+              }
+            </div>
           </div>
           <div class="table-wrap">
             <table class="table">
-              <thead><tr><th>Course</th><th>Category</th><th>Total Seats</th><th>Filled</th><th>Available</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Course</th>
+                  <th>Category</th>
+                  <th>Total Seats</th>
+                  <th>Filled</th>
+                  <th>Available</th>
+                  <th style="min-width:170px;">Occupancy</th>
+                  @if (auth.hasPermission('Admission.Manage')) {
+                    <th style="text-align:right;">Action</th>
+                  }
+                </tr>
+              </thead>
               <tbody>
                 @for (s of seatMatrix(); track s.id) {
                   <tr>
@@ -282,9 +378,25 @@ import { ToastService } from '../../core/services/toast.service';
                     <td>{{ s.totalSeats }}</td>
                     <td>{{ s.filledSeats }}</td>
                     <td><strong [style.color]="(s.totalSeats - s.filledSeats) <= 0 ? 'var(--danger)' : 'var(--success)'">{{ s.totalSeats - s.filledSeats }}</strong></td>
+                    <td>
+                      <div class="seat-bar-wrap">
+                        <div class="seat-bar">
+                          <div class="seat-bar-fill"
+                               [style.width.%]="s.totalSeats > 0 ? Math.min(100, (s.filledSeats / s.totalSeats) * 100) : 0"
+                               [class.full]="s.filledSeats >= s.totalSeats"
+                               [class.warn]="s.totalSeats > 0 && (s.filledSeats / s.totalSeats) >= 0.75 && s.filledSeats < s.totalSeats"></div>
+                        </div>
+                        <span class="seat-pct">{{ s.totalSeats > 0 ? Math.round((s.filledSeats / s.totalSeats) * 100) : 0 }}%</span>
+                      </div>
+                    </td>
+                    @if (auth.hasPermission('Admission.Manage')) {
+                      <td style="text-align:right;">
+                        <button class="btn btn-outline btn-sm" (click)="editSeatMatrix(s)">Edit</button>
+                      </td>
+                    }
                   </tr>
                 } @empty {
-                  <tr><td colspan="5" class="empty-state"><strong>No seat limits configured</strong>Admissions are currently unrestricted until seat limits are added.</td></tr>
+                  <tr><td [attr.colspan]="auth.hasPermission('Admission.Manage') ? 7 : 6" class="empty-state"><strong>No seat limits configured</strong>Admissions are currently unrestricted until seat limits are added.</td></tr>
                 }
               </tbody>
             </table>
@@ -398,44 +510,86 @@ import { ToastService } from '../../core/services/toast.service';
       </div>
     }
 
-    <!-- Short New Enquiry Modal -->
+    <!-- New Enquiry Modal -->
     @if (showNewEnquiry()) {
       <div class="modal-backdrop" (click)="showNewEnquiry.set(false)">
-        <div class="modal" (click)="$event.stopPropagation()">
-          <div class="modal-header"><h3>New Enquiry</h3><button class="btn btn-ghost btn-sm" (click)="showNewEnquiry.set(false)">✕</button></div>
+        <div class="modal modal-enquiry" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <div class="modal-icon">📝</div>
+              <div>
+                <h3>New Admission Enquiry</h3>
+                <p class="modal-subtitle">Capture lead details and schedule the first follow-up</p>
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" (click)="showNewEnquiry.set(false)" aria-label="Close">✕</button>
+          </div>
           <form (ngSubmit)="createEnquiry(false)">
-            <div style="display:grid; gap:12px;">
-              <div class="grid-2" style="gap:10px;">
-                <div class="field"><label class="field-label">Student Name *</label><input class="input" [(ngModel)]="enquiryForm.studentName" name="eStu" required /></div>
-                <div class="field"><label class="field-label">Guardian Name *</label><input class="input" [(ngModel)]="enquiryForm.guardianName" name="eGuard" required /></div>
-              </div>
-              <div class="grid-2" style="gap:10px;">
-                <div class="field"><label class="field-label">Mobile Number *</label><input class="input" [(ngModel)]="enquiryForm.phone" name="ePhone" required /></div>
-                <div class="field">
-                  <label class="field-label">Course / Class</label>
-                  <select class="select" [(ngModel)]="enquiryForm.programId" name="eProg">
-                    <option [ngValue]="null">Select Course</option>
-                    @for (p of programs(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
-                  </select>
+            <div class="form-sections">
+              <div class="form-section">
+                <div class="form-section-title">Student &amp; Guardian Details</div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="field-label">Student Name *</label>
+                    <input class="input" [(ngModel)]="enquiryForm.studentName" name="eStu" placeholder="e.g. Aarav Sharma" required />
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Guardian Name *</label>
+                    <input class="input" [(ngModel)]="enquiryForm.guardianName" name="eGuard" placeholder="e.g. Rajesh Sharma" required />
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Mobile Number *</label>
+                    <input class="input" type="tel" [(ngModel)]="enquiryForm.phone" name="ePhone" placeholder="e.g. 9876543210" required />
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Email Address</label>
+                    <input class="input" type="email" [(ngModel)]="enquiryForm.email" name="eEmail" placeholder="e.g. parent@example.com" />
+                  </div>
                 </div>
               </div>
-              <div class="grid-2" style="gap:10px;">
-                <div class="field">
-                  <label class="field-label">Lead Source</label>
-                  <select class="select" [(ngModel)]="enquiryForm.leadSourceId" name="eSrc">
-                    <option [ngValue]="null">Select Source</option>
-                    @for (s of sources(); track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
-                  </select>
-                </div>
-                <div class="field">
-                  <label class="field-label">Assigned Counsellor</label>
-                  <select class="select" [(ngModel)]="enquiryForm.assignedToUserId" name="eUser">
-                    <option [ngValue]="null">Unassigned</option>
-                    @for (u of users(); track u.id) { <option [ngValue]="u.id">{{ u.fullName }}</option> }
-                  </select>
+
+              <div class="form-section">
+                <div class="form-section-title">Course &amp; Lead Assignment</div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="field-label">Course / Class</label>
+                    <select class="select" [(ngModel)]="enquiryForm.programId" name="eProg">
+                      <option [ngValue]="null">Select Course</option>
+                      @for (p of programs(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Lead Source</label>
+                    <select class="select" [(ngModel)]="enquiryForm.leadSourceId" name="eSrc">
+                      <option [ngValue]="null">Select Source</option>
+                      @for (s of sources(); track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Assigned Counsellor</label>
+                    <select class="select" [(ngModel)]="enquiryForm.assignedToUserId" name="eUser">
+                      <option [ngValue]="null">Unassigned</option>
+                      @for (u of users(); track u.id) { <option [ngValue]="u.id">{{ u.fullName }}</option> }
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Next Follow-Up Date</label>
+                    <input class="input" type="date" [(ngModel)]="enquiryForm.nextFollowUpDate" name="eNext" />
+                    <div class="date-presets">
+                      <button type="button" class="preset-chip" (click)="setFollowUpOffset(0)">Today</button>
+                      <button type="button" class="preset-chip" (click)="setFollowUpOffset(1)">Tomorrow</button>
+                      <button type="button" class="preset-chip" (click)="setFollowUpOffset(3)">+3 Days</button>
+                      <button type="button" class="preset-chip" (click)="setFollowUpOffset(7)">Next Week</button>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div class="field"><label class="field-label">Next Follow-Up Date</label><input class="input" type="date" [(ngModel)]="enquiryForm.nextFollowUpDate" name="eNext" /></div>
+
+              <div class="field">
+                <label class="field-label">Notes / Remarks</label>
+                <textarea class="textarea" rows="2" [(ngModel)]="enquiryForm.notes" name="eNotes" placeholder="Course interest, scholarship query, or preferred call time..."></textarea>
+              </div>
+
               @if (enquiryError()) {
                 <div class="dup-alert" style="background:var(--danger-soft); color:#991b1b;">
                   <div>{{ enquiryError() }}</div>
@@ -450,9 +604,141 @@ import { ToastService } from '../../core/services/toast.service';
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-outline" (click)="showNewEnquiry.set(false)">Cancel</button>
-              <button type="submit" class="btn btn-primary">Save Enquiry</button>
+              <button type="submit" class="btn btn-primary">✓ Save Enquiry</button>
             </div>
           </form>
+        </div>
+      </div>
+    }
+
+    <!-- Bulk Upload Enquiries Modal -->
+    @if (showBulkUpload()) {
+      <div class="modal-backdrop" (click)="showBulkUpload.set(false)">
+        <div class="modal modal-enquiry" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <div class="modal-icon">📤</div>
+              <div>
+                <h3>Bulk Upload Enquiries</h3>
+                <p class="modal-subtitle">Import multiple leads at once from an Excel (.xlsx, .xls) or CSV file</p>
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" (click)="showBulkUpload.set(false)" aria-label="Close">✕</button>
+          </div>
+          <div class="form-sections">
+            <div class="form-section" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div style="flex:1; min-width:240px;">
+                <div class="form-section-title" style="margin-bottom:6px;">Template &amp; Columns</div>
+                <div class="col-chips">
+                  <span class="col-chip col-req">StudentName *</span>
+                  <span class="col-chip col-req">GuardianName *</span>
+                  <span class="col-chip col-req">Phone *</span>
+                  <span class="col-chip">Email</span>
+                  <span class="col-chip">ProgramName</span>
+                  <span class="col-chip">LeadSourceName</span>
+                  <span class="col-chip">NextFollowUpDate</span>
+                  <span class="col-chip">Notes</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" (click)="downloadBulkTemplate()">⬇ Download Template (.xlsx)</button>
+            </div>
+
+            <div class="form-section">
+              <div class="form-section-title">Target Institution Context</div>
+              <div class="form-grid-2">
+                <div class="field">
+                  <label class="field-label">Campus</label>
+                  <select class="select" [(ngModel)]="bulkCampusId" name="bCampus">
+                    @for (c of campuses(); track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label">Academic Year</label>
+                  <select class="select" [(ngModel)]="bulkAcademicYearId" name="bAy">
+                    @for (ay of academicYears(); track ay.id) { <option [ngValue]="ay.id">{{ ay.name }}</option> }
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Upload Spreadsheet *</label>
+              <label class="dropzone"
+                     [class.drag-over]="bulkDragOver()"
+                     [class.has-file]="bulkFileName()"
+                     (dragover)="onBulkDragOver($event)"
+                     (dragleave)="bulkDragOver.set(false)"
+                     (drop)="onBulkDrop($event)">
+                <input type="file" accept=".xlsx,.xls,.csv" (change)="onBulkFileSelected($event)" hidden />
+                @if (bulkFileName()) {
+                  <div class="dropzone-icon">✅</div>
+                  <div class="dropzone-title">{{ bulkFileName() }}</div>
+                  <div class="dropzone-sub">{{ bulkRows().length }} row(s) ready to import · Click to choose another file</div>
+                } @else {
+                  <div class="dropzone-icon">📄</div>
+                  <div class="dropzone-title">Click to browse or drag &amp; drop file here</div>
+                  <div class="dropzone-sub">Supports Excel (.xlsx, .xls) and CSV (.csv)</div>
+                }
+              </label>
+            </div>
+
+            <label class="dup-toggle">
+              <input type="checkbox" [(ngModel)]="bulkAllowDuplicate" name="bDup" />
+              <div>
+                <div style="font-weight:600; font-size:12.5px;">Allow duplicate phone numbers</div>
+                <div style="font-size:11px; color:var(--muted);">By default, rows matching an active enquiry phone number are skipped.</div>
+              </div>
+            </label>
+
+            @if (bulkRows().length > 0) {
+              <div>
+                <div style="font-size:12px; font-weight:700; color:var(--text-secondary); margin-bottom:6px;">
+                  Previewing first {{ Math.min(5, bulkRows().length) }} of {{ bulkRows().length }} row(s)
+                </div>
+                <div class="table-wrap" style="max-height:190px; border:1px solid var(--border); border-radius:10px;">
+                  <table class="table">
+                    <thead><tr><th>#</th><th>Student</th><th>Guardian</th><th>Phone</th><th>Course</th><th>Source</th></tr></thead>
+                    <tbody>
+                      @for (r of bulkRows().slice(0, 5); track $index) {
+                        <tr>
+                          <td>{{ $index + 1 }}</td>
+                          <td><strong>{{ r.studentName || '—' }}</strong></td>
+                          <td>{{ r.guardianName || '—' }}</td>
+                          <td>{{ r.phone || '—' }}</td>
+                          <td>{{ r.programName || '—' }}</td>
+                          <td>{{ r.leadSourceName || '—' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            }
+
+            @if (bulkResult(); as res) {
+              <div class="form-section">
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+                  <span class="badge badge-success">✓ Imported: {{ res.importedCount }}</span>
+                  @if (res.skippedCount > 0) {
+                    <span class="badge badge-danger">✕ Skipped: {{ res.skippedCount }}</span>
+                  }
+                </div>
+                @if (res.errors?.length) {
+                  <div style="max-height:130px; overflow-y:auto; font-size:12px; color:#991b1b; display:grid; gap:4px; margin-top:6px;">
+                    @for (err of res.errors; track err.row) {
+                      <div>Row {{ err.row }}: {{ err.message }}</div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" (click)="showBulkUpload.set(false)">Close</button>
+            <button type="button" class="btn btn-primary" [disabled]="bulkUploading() || bulkRows().length === 0" (click)="submitBulkUpload()">
+              {{ bulkUploading() ? 'Uploading...' : '⬆ Import ' + bulkRows().length + ' Enquiries' }}
+            </button>
+          </div>
         </div>
       </div>
     }
@@ -460,46 +746,68 @@ import { ToastService } from '../../core/services/toast.service';
     <!-- Follow-up Modal -->
     @if (followUpTarget(); as target) {
       <div class="modal-backdrop" (click)="followUpTarget.set(null)">
-        <div class="modal" (click)="$event.stopPropagation()">
-          <div class="modal-header"><h3>Log Follow-Up — {{ target.studentName }}</h3><button class="btn btn-ghost btn-sm" (click)="followUpTarget.set(null)">✕</button></div>
+        <div class="modal modal-enquiry" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <div class="modal-icon">📞</div>
+              <div>
+                <h3>Log Follow-Up</h3>
+                <p class="modal-subtitle">{{ target.studentName || target.enquiryNo }} {{ target.phone ? '· ' + target.phone : '' }}</p>
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" (click)="followUpTarget.set(null)" aria-label="Close">✕</button>
+          </div>
           <form (ngSubmit)="submitFollowUp()">
-            <div style="display:grid; gap:12px;">
-              <div class="grid-2" style="gap:10px;">
-                <div class="field">
-                  <label class="field-label">Mode</label>
-                  <select class="select" [(ngModel)]="followUpForm.mode" name="fuMode">
-                    <option value="Call">Call</option>
-                    <option value="WhatsApp">WhatsApp</option>
-                    <option value="Walk-in">Campus Visit</option>
-                    <option value="Email">Email</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label class="field-label">Outcome</label>
-                  <select class="select" [(ngModel)]="followUpForm.outcome" name="fuOut">
-                    <option value="Connected">Connected</option>
-                    <option value="Interested">Interested</option>
-                    <option value="VisitScheduled">Visit Scheduled</option>
-                    <option value="NoResponse">No Response</option>
-                  </select>
+            <div class="form-sections">
+              <div class="form-section">
+                <div class="form-section-title">Interaction Details</div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="field-label">Mode</label>
+                    <select class="select" [(ngModel)]="followUpForm.mode" name="fuMode">
+                      <option value="Call">📞 Call</option>
+                      <option value="WhatsApp">💬 WhatsApp</option>
+                      <option value="Walk-in">🏫 Campus Visit</option>
+                      <option value="Email">✉️ Email</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Outcome</label>
+                    <select class="select" [(ngModel)]="followUpForm.outcome" name="fuOut">
+                      <option value="Connected">Connected</option>
+                      <option value="Interested">Interested</option>
+                      <option value="VisitScheduled">Visit Scheduled</option>
+                      <option value="NoResponse">No Response</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Move Status To</label>
+                    <select class="select" [(ngModel)]="followUpForm.nextStatus" name="fuStat">
+                      <option [ngValue]="2">Contacted</option>
+                      <option [ngValue]="3">Interested</option>
+                      <option [ngValue]="4">Visit Scheduled</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">Next Follow-Up Date</label>
+                    <input class="input" type="date" [(ngModel)]="followUpForm.nextFollowUpDate" name="fuDate" />
+                    <div class="date-presets">
+                      <button type="button" class="preset-chip" (click)="setFollowUpFormOffset(1)">Tomorrow</button>
+                      <button type="button" class="preset-chip" (click)="setFollowUpFormOffset(3)">+3 Days</button>
+                      <button type="button" class="preset-chip" (click)="setFollowUpFormOffset(7)">Next Week</button>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div class="grid-2" style="gap:10px;">
-                <div class="field">
-                  <label class="field-label">Move Status To</label>
-                  <select class="select" [(ngModel)]="followUpForm.nextStatus" name="fuStat">
-                    <option [ngValue]="2">Contacted</option>
-                    <option [ngValue]="3">Interested</option>
-                    <option [ngValue]="4">Visit Scheduled</option>
-                  </select>
-                </div>
-                <div class="field"><label class="field-label">Next Follow-Up Date</label><input class="input" type="date" [(ngModel)]="followUpForm.nextFollowUpDate" name="fuDate" /></div>
+
+              <div class="field">
+                <label class="field-label">Notes *</label>
+                <textarea class="textarea" rows="3" [(ngModel)]="followUpForm.notes" name="fuNotes" placeholder="Summary of conversation, parent feedback, or next steps..." required></textarea>
               </div>
-              <div class="field"><label class="field-label">Notes *</label><textarea class="textarea" rows="3" [(ngModel)]="followUpForm.notes" name="fuNotes" required></textarea></div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-outline" (click)="followUpTarget.set(null)">Cancel</button>
-              <button type="submit" class="btn btn-primary">Save Follow-Up</button>
+              <button type="submit" class="btn btn-primary">✓ Save Follow-Up</button>
             </div>
           </form>
         </div>
@@ -593,24 +901,50 @@ import { ToastService } from '../../core/services/toast.service';
     <!-- Seat Matrix Modal -->
     @if (showSeatModal()) {
       <div class="modal-backdrop" (click)="showSeatModal.set(false)">
-        <div class="modal" (click)="$event.stopPropagation()">
-          <div class="modal-header"><h3>Set Course Seats</h3><button class="btn btn-ghost btn-sm" (click)="showSeatModal.set(false)">✕</button></div>
-          <form (ngSubmit)="saveSeatMatrix()">
-            <div style="display:grid; gap:12px;">
-              <div class="field">
-                <label class="field-label">Course *</label>
-                <select class="select" [(ngModel)]="seatForm.programId" name="smProg" required>
-                  @for (p of programs(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
-                </select>
+        <div class="modal modal-enquiry" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <div class="modal-icon">🪑</div>
+              <div>
+                <h3>Set Course Seats</h3>
+                <p class="modal-subtitle">Configure intake capacity by course and admission category</p>
               </div>
-              <div class="grid-2" style="gap:10px;">
-                <div class="field"><label class="field-label">Category</label><input class="input" [(ngModel)]="seatForm.category" name="smCat" /></div>
-                <div class="field"><label class="field-label">Total Seats *</label><input class="input" type="number" min="1" [(ngModel)]="seatForm.totalSeats" name="smTot" required /></div>
+            </div>
+            <button class="btn btn-ghost btn-sm" (click)="showSeatModal.set(false)" aria-label="Close">✕</button>
+          </div>
+          <form (ngSubmit)="saveSeatMatrix()">
+            <div class="form-sections">
+              <div class="form-section">
+                <div class="form-section-title">Capacity Configuration</div>
+                <div style="display:grid; gap:12px;">
+                  <div class="field">
+                    <label class="field-label">Course *</label>
+                    <select class="select" [(ngModel)]="seatForm.programId" name="smProg" required>
+                      @for (p of programs(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }
+                    </select>
+                  </div>
+                  <div class="form-grid-2">
+                    <div class="field">
+                      <label class="field-label">Category</label>
+                      <input class="input" [(ngModel)]="seatForm.category" name="smCat" placeholder="e.g. General" />
+                      <div class="date-presets">
+                        <button type="button" class="preset-chip" (click)="seatForm.category = 'General'">General</button>
+                        <button type="button" class="preset-chip" (click)="seatForm.category = 'OBC'">OBC</button>
+                        <button type="button" class="preset-chip" (click)="seatForm.category = 'SC/ST'">SC/ST</button>
+                        <button type="button" class="preset-chip" (click)="seatForm.category = 'Management'">Management</button>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label class="field-label">Total Seats *</label>
+                      <input class="input" type="number" min="1" [(ngModel)]="seatForm.totalSeats" name="smTot" placeholder="e.g. 40" required />
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-outline" (click)="showSeatModal.set(false)">Cancel</button>
-              <button type="submit" class="btn btn-primary">Save</button>
+              <button type="submit" class="btn btn-primary">✓ Save Seats</button>
             </div>
           </form>
         </div>
@@ -618,39 +952,99 @@ import { ToastService } from '../../core/services/toast.service';
     }
   `,
   styles: [`
-    .kpi-chips { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
-    .kpi-chip {
-      display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
-      border-radius: 999px; border: 1px solid var(--border); background: #fff;
-      font-size: 13px; cursor: pointer; transition: all 0.15s ease;
+    .crm-kpi-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px;
     }
-    .kpi-chip:hover { border-color: var(--primary-light); }
-    .kpi-chip.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
-    .chip-dot { width: 8px; height: 8px; border-radius: 999px; }
-    .dot-blue { background: #2563eb; }
-    .dot-amber { background: #d97706; }
-    .dot-red { background: #dc2626; }
-    .dot-green { background: #059669; }
+    @media (max-width: 900px) { .crm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 520px) { .crm-kpi-grid { grid-template-columns: 1fr; } }
 
-    .filter-bar { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 10px; }
+    .crm-kpi-card {
+      text-align: left; background: #fff; border: 1px solid var(--border);
+      border-top: 3px solid var(--primary); border-radius: 13px; padding: 14px 16px;
+      cursor: pointer; transition: all 0.16s ease; box-shadow: var(--shadow-sm);
+    }
+    .crm-kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+    .crm-kpi-card.active { background: var(--primary-soft); border-color: var(--primary); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14); }
+    .kpi-blue { border-top-color: #2563eb; }
+    .kpi-amber { border-top-color: #d97706; }
+    .kpi-red { border-top-color: #dc2626; }
+    .kpi-green { border-top-color: #059669; }
+    .crm-kpi-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .crm-kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .crm-kpi-icon {
+      width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 13px;
+    }
+    .icon-blue { background: rgba(37, 99, 235, 0.1); }
+    .icon-amber { background: rgba(217, 119, 6, 0.12); }
+    .icon-red { background: rgba(220, 38, 38, 0.1); }
+    .icon-green { background: rgba(5, 150, 105, 0.1); }
+    .crm-kpi-val {
+      font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800;
+      color: var(--text); margin: 4px 0 2px; line-height: 1.15;
+    }
+    .crm-kpi-sub { font-size: 11px; color: var(--muted); }
+
+    .filter-card { margin-bottom: 14px; padding: 14px; }
+    .filter-bar { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 10px; align-items: center; }
+    .search-wrap { position: relative; }
+    .search-icon {
+      position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+      font-size: 13px; opacity: 0.55; pointer-events: none;
+    }
+    .search-input { padding-left: 32px; }
     @media (max-width: 960px) { .filter-bar { grid-template-columns: 1fr 1fr; } }
+
+    .enq-code {
+      display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; font-weight: 700; color: var(--primary);
+      background: var(--primary-soft); padding: 3px 8px; border-radius: 6px;
+    }
+    .stu-cell { display: flex; align-items: center; gap: 10px; }
+    .stu-avatar {
+      width: 32px; height: 32px; border-radius: 999px;
+      background: linear-gradient(135deg, #eff6ff, #dbeafe); color: var(--primary);
+      border: 1px solid rgba(37, 99, 235, 0.15);
+      display: grid; place-items: center; font-size: 12px; font-weight: 700; flex-shrink: 0;
+    }
+    .tab-count {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+      font-size: 11px; font-weight: 700;
+      background: rgba(15, 23, 42, 0.08); color: var(--text-secondary);
+    }
+    .tab.active .tab-count { background: var(--primary-soft); color: var(--primary); }
+    .queue-card { border-top: 3px solid var(--border); }
+    .queue-overdue { border-top-color: var(--danger); }
+    .queue-today { border-top-color: var(--warning); }
+    .seat-bar-wrap { display: flex; align-items: center; gap: 10px; max-width: 220px; }
+    .seat-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); overflow: hidden; }
+    .seat-bar-fill { height: 100%; border-radius: 999px; background: var(--success); transition: width 0.25s ease; }
+    .seat-bar-fill.warn { background: var(--warning); }
+    .seat-bar-fill.full { background: var(--danger); }
+    .seat-pct { font-size: 11.5px; font-weight: 700; color: var(--muted); min-width: 34px; text-align: right; }
 
     .clickable-row { cursor: pointer; }
     .overdue-text { color: var(--danger); font-weight: 700; }
     .today-text { color: var(--warning); font-weight: 700; }
 
     .menu-wrap { position: relative; }
+    .menu-backdrop { position: fixed; inset: 0; z-index: 1499; }
     .dropdown-menu {
-      position: absolute; right: 0; top: 100%; margin-top: 4px; min-width: 170px;
-      background: #fff; border: 1px solid var(--border); border-radius: 8px;
-      box-shadow: var(--shadow-md); padding: 4px; z-index: 40;
+      position: fixed; min-width: 196px;
+      background: #fff; border: 1px solid var(--border); border-radius: 11px;
+      box-shadow: var(--shadow-lg); padding: 6px; z-index: 1500;
     }
+    .dropdown-menu.upwards { transform: translateY(-100%); }
     .dropdown-menu button {
       width: 100%; text-align: left; border: none; background: transparent; padding: 8px 10px;
-      border-radius: 6px; font-size: 12px; cursor: pointer; color: var(--text);
+      border-radius: 7px; font-size: 12.5px; font-weight: 500; cursor: pointer; color: var(--text);
+      display: flex; align-items: center; gap: 8px; transition: background 0.12s ease;
     }
     .dropdown-menu button:hover { background: var(--surface-alt); }
     .dropdown-menu button.danger { color: var(--danger); }
+    .dropdown-menu button.danger:hover { background: var(--danger-soft); }
+    .dm-icon { width: 16px; text-align: center; font-size: 13px; }
+    .dm-divider { height: 1px; background: var(--border); margin: 4px 2px; }
 
     .pager { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; font-size: 12px; color: var(--muted); }
 
@@ -685,6 +1079,58 @@ import { ToastService } from '../../core/services/toast.service';
       background: var(--warning-soft); color: #92400e; padding: 10px 12px; border-radius: 8px;
       font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
     }
+    .modal-enquiry { max-width: 660px; }
+    .modal-title-group { display: flex; align-items: center; gap: 12px; }
+    .modal-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--primary-soft); border: 1px solid rgba(37, 99, 235, 0.16);
+      display: grid; place-items: center; font-size: 17px; flex-shrink: 0;
+    }
+    .modal-subtitle { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .form-sections { display: grid; gap: 14px; }
+    .form-section {
+      padding: 14px; border-radius: 12px;
+      background: var(--surface-alt); border: 1px solid var(--border);
+    }
+    .form-section-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--primary); margin-bottom: 10px;
+    }
+    .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .date-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+    .preset-chip {
+      border: 1px solid var(--border); background: #fff; color: var(--text-secondary);
+      border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .preset-chip:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+    .col-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .col-chip {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
+      background: #fff; border: 1px solid var(--border); color: var(--muted);
+    }
+    .col-req { background: var(--primary-soft); color: var(--primary); border-color: rgba(37, 99, 235, 0.2); }
+    .dropzone {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      padding: 22px 16px; border-radius: 12px;
+      border: 1.5px dashed var(--border-strong); background: var(--surface-alt);
+      cursor: pointer; transition: all 0.16s ease;
+    }
+    .dropzone:hover, .dropzone.drag-over {
+      border-color: var(--primary); background: var(--primary-soft);
+    }
+    .dropzone.has-file {
+      border-color: var(--success); background: var(--success-soft);
+    }
+    .dropzone-icon { font-size: 24px; margin-bottom: 6px; }
+    .dropzone-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .dropzone-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .dup-toggle {
+      display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #fff;
+    }
+    .dup-toggle input[type="checkbox"] { margin-top: 3px; accent-color: var(--primary); }
+    @media (max-width: 560px) { .form-grid-2 { grid-template-columns: 1fr; } }
   `]
 })
 export class AdmissionsComponent {
@@ -696,6 +1142,7 @@ export class AdmissionsComponent {
   readonly activeTab = signal<'enquiries' | 'applications' | 'followups' | 'seats'>('enquiries');
   readonly activeChip = signal<'new' | 'today' | 'overdue' | 'admitted' | null>(null);
   readonly openMenuId = signal<number | null>(null);
+  readonly menuPos = signal<{ top: number; right: number; upwards: boolean }>({ top: 0, right: 0, upwards: false });
 
   readonly stats = signal<any>({ newCount: 0, dueTodayCount: 0, overdueCount: 0, admittedCount: 0 });
   readonly enquiries = signal<any[]>([]);
@@ -704,6 +1151,12 @@ export class AdmissionsComponent {
   readonly overdueQueue = signal<any[]>([]);
   readonly todayQueue = signal<any[]>([]);
   readonly seatMatrix = signal<any[]>([]);
+  readonly seatTotals = computed(() => {
+    const list = this.seatMatrix();
+    const total = list.reduce((sum, s) => sum + (s.totalSeats || 0), 0);
+    const filled = list.reduce((sum, s) => sum + (s.filledSeats || 0), 0);
+    return { total, filled, available: total - filled };
+  });
 
   readonly campuses = signal<any[]>([]);
   readonly academicYears = signal<any[]>([]);
@@ -720,6 +1173,16 @@ export class AdmissionsComponent {
   readonly appDocuments = signal<any[]>([]);
 
   readonly showNewEnquiry = signal(false);
+  readonly showBulkUpload = signal(false);
+  readonly bulkRows = signal<any[]>([]);
+  readonly bulkFileName = signal('');
+  readonly bulkUploading = signal(false);
+  readonly bulkDragOver = signal(false);
+  readonly bulkResult = signal<any | null>(null);
+  readonly exporting = signal<'excel' | 'pdf' | null>(null);
+  bulkCampusId = 1;
+  bulkAcademicYearId = 1;
+  bulkAllowDuplicate = false;
   readonly duplicateWarning = signal<string | null>(null);
   readonly enquiryError = signal<string | null>(null);
   readonly followUpTarget = signal<any | null>(null);
@@ -747,7 +1210,7 @@ export class AdmissionsComponent {
 
   enquiryForm: any = {
     campusId: 1, academicYearId: 1, studentName: '', guardianName: '',
-    phone: '', programId: null, leadSourceId: null, assignedToUserId: null, nextFollowUpDate: ''
+    phone: '', email: '', programId: null, leadSourceId: null, assignedToUserId: null, nextFollowUpDate: '', notes: ''
   };
   followUpForm: any = { mode: 'Call', outcome: 'Connected', nextStatus: 2, notes: '', nextFollowUpDate: '' };
   lostReason = '';
@@ -806,8 +1269,9 @@ export class AdmissionsComponent {
 
     this.http.get<any>(`${environment.apiBaseUrl}/admission/enquiries?${params.toString()}`).subscribe({
       next: res => {
-        this.enquiries.set(res.items ?? []);
-        this.enquiriesTotal.set(res.totalCount ?? 0);
+        const items = res.items ?? [];
+        this.enquiries.set(items);
+        this.enquiriesTotal.set(res.totalCount ?? res.total ?? items.length);
       },
       error: () => this.enquiries.set([])
     });
@@ -856,8 +1320,22 @@ export class AdmissionsComponent {
     this.loadEnquiries();
   }
 
-  toggleRowMenu(id: number) {
-    this.openMenuId.set(this.openMenuId() === id ? null : id);
+  toggleRowMenu(id: number, event: MouseEvent) {
+    if (this.openMenuId() === id) {
+      this.openMenuId.set(null);
+      return;
+    }
+    const btn = event.currentTarget as HTMLElement | null;
+    if (btn) {
+      const rect = btn.getBoundingClientRect();
+      const upwards = rect.bottom + 130 > window.innerHeight;
+      this.menuPos.set({
+        top: upwards ? rect.top - 4 : rect.bottom + 4,
+        right: window.innerWidth - rect.right,
+        upwards
+      });
+    }
+    this.openMenuId.set(id);
   }
 
   isEnquiryClosed(status: number) { return status === 5 || status === 6; }
@@ -917,6 +1395,18 @@ export class AdmissionsComponent {
     return dt.toLocaleDateString();
   }
 
+  setFollowUpOffset(days: number) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + days);
+    this.enquiryForm.nextFollowUpDate = dt.toISOString().slice(0, 10);
+  }
+
+  setFollowUpFormOffset(days: number) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + days);
+    this.followUpForm.nextFollowUpDate = dt.toISOString().slice(0, 10);
+  }
+
   openNewEnquiry() {
     this.duplicateWarning.set(null);
     this.enquiryError.set(null);
@@ -934,7 +1424,7 @@ export class AdmissionsComponent {
     this.http.post(`${environment.apiBaseUrl}/admission/enquiries`, payload).subscribe({
       next: () => {
         this.toast.success('Enquiry created.');
-        this.enquiryForm = { ...this.enquiryForm, studentName: '', guardianName: '', phone: '', nextFollowUpDate: '' };
+        this.enquiryForm = { ...this.enquiryForm, studentName: '', guardianName: '', phone: '', email: '', nextFollowUpDate: '', notes: '' };
         this.duplicateWarning.set(null);
         this.enquiryError.set(null);
         this.showNewEnquiry.set(false);
@@ -1089,6 +1579,26 @@ export class AdmissionsComponent {
     });
   }
 
+  openNewSeatModal() {
+    this.seatForm = {
+      academicYearId: this.seatForm.academicYearId,
+      programId: this.programs()[0]?.id ?? 0,
+      category: 'General',
+      totalSeats: 40
+    };
+    this.showSeatModal.set(true);
+  }
+
+  editSeatMatrix(s: any) {
+    this.seatForm = {
+      academicYearId: s.academicYearId ?? this.seatForm.academicYearId,
+      programId: s.programId,
+      category: s.category || 'General',
+      totalSeats: s.totalSeats
+    };
+    this.showSeatModal.set(true);
+  }
+
   saveSeatMatrix() {
     this.http.post(`${environment.apiBaseUrl}/admission/seat-matrix`, this.seatForm).subscribe({
       next: () => {
@@ -1097,6 +1607,268 @@ export class AdmissionsComponent {
         this.loadSeatMatrix();
       },
       error: () => this.toast.error('Could not save seat matrix.')
+    });
+  }
+
+  openBulkUpload() {
+    this.bulkRows.set([]);
+    this.bulkFileName.set('');
+    this.bulkResult.set(null);
+    this.bulkAllowDuplicate = false;
+    this.bulkCampusId = this.campuses()[0]?.id ?? 1;
+    const currAy = this.academicYears().find(x => x.isCurrent) ?? this.academicYears()[0];
+    this.bulkAcademicYearId = currAy?.id ?? 1;
+    this.showBulkUpload.set(true);
+  }
+
+  downloadBulkTemplate() {
+    const sample = [
+      {
+        StudentName: 'Aarav Sharma',
+        GuardianName: 'Rajesh Sharma',
+        Phone: '9876543210',
+        Email: 'rajesh@example.com',
+        ProgramName: this.programs()[0]?.name || 'Class 10',
+        LeadSourceName: this.sources()[0]?.name || 'Walk-in',
+        NextFollowUpDate: new Date().toISOString().slice(0, 10),
+        Notes: 'Interested in morning batch'
+      }
+    ];
+    const ws = XLSX.utils.json_to_sheet(sample);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Enquiries');
+    XLSX.writeFile(wb, 'enquiries_bulk_template.xlsx');
+  }
+
+  onBulkDragOver(event: DragEvent) {
+    event.preventDefault();
+    this.bulkDragOver.set(true);
+  }
+
+  onBulkDrop(event: DragEvent) {
+    event.preventDefault();
+    this.bulkDragOver.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) this.parseBulkFile(file);
+  }
+
+  async onBulkFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) await this.parseBulkFile(file);
+  }
+
+  private async parseBulkFile(file: File) {
+
+    this.bulkFileName.set(file.name);
+    this.bulkResult.set(null);
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+      const sheetName = wb.SheetNames[0];
+      const sheet = wb.Sheets[sheetName];
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: '' });
+
+      const pick = (row: Record<string, any>, keys: string[]) => {
+        for (const k of Object.keys(row)) {
+          const norm = k.trim().toLowerCase().replace(/[\s_]+/g, '');
+          if (keys.includes(norm)) return row[k];
+        }
+        return '';
+      };
+
+      const parsed = rawRows
+        .map(r => {
+          const rawDate = pick(r, ['nextfollowupdate', 'followupdate']);
+          let nextFollowUpDate: string | null = null;
+          if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
+            nextFollowUpDate = rawDate.toISOString();
+          } else if (typeof rawDate === 'string' && rawDate.trim()) {
+            const dt = new Date(rawDate.trim());
+            if (!isNaN(dt.getTime())) nextFollowUpDate = dt.toISOString();
+          }
+          return {
+            studentName: String(pick(r, ['studentname', 'student', 'name'])).trim(),
+            guardianName: String(pick(r, ['guardianname', 'guardian', 'parentname', 'parent'])).trim(),
+            phone: String(pick(r, ['phone', 'mobile', 'phonenumber', 'contact'])).trim(),
+            email: String(pick(r, ['email', 'emailaddress'])).trim() || null,
+            programName: String(pick(r, ['programname', 'program', 'course', 'class'])).trim() || null,
+            leadSourceName: String(pick(r, ['leadsourcename', 'leadsource', 'source'])).trim() || null,
+            nextFollowUpDate,
+            notes: String(pick(r, ['notes', 'remarks'])).trim() || null
+          };
+        })
+        .filter(r => r.studentName || r.guardianName || r.phone);
+
+      this.bulkRows.set(parsed);
+      if (parsed.length === 0) {
+        this.toast.error('No valid rows found in the uploaded file.');
+      }
+    } catch {
+      this.toast.error('Could not parse file. Please upload a valid .xlsx or .csv file.');
+      this.bulkRows.set([]);
+    }
+  }
+
+  submitBulkUpload() {
+    if (this.bulkRows().length === 0) return;
+    this.bulkUploading.set(true);
+    this.http.post<any>(`${environment.apiBaseUrl}/admission/enquiries/bulk`, {
+      campusId: this.bulkCampusId,
+      academicYearId: this.bulkAcademicYearId,
+      allowDuplicate: this.bulkAllowDuplicate,
+      rows: this.bulkRows()
+    }).subscribe({
+      next: res => {
+        this.bulkUploading.set(false);
+        this.bulkResult.set(res);
+        if (res.importedCount > 0) {
+          this.toast.success(`Imported ${res.importedCount} enquiry(ies).`);
+          this.refreshAll();
+        } else {
+          this.toast.info('No enquiries were imported. Check row errors.');
+        }
+      },
+      error: err => {
+        this.bulkUploading.set(false);
+        this.toast.error(err?.error?.title || 'Bulk import failed.');
+      }
+    });
+  }
+
+  private buildEnquiryFilterParams(): string {
+    const params = new URLSearchParams();
+    if (this.search.trim()) params.set('search', this.search.trim());
+    if (this.filterProgramId) params.set('programId', String(this.filterProgramId));
+    if (this.filterStatus) params.set('status', String(this.filterStatus));
+    if (this.filterSourceId) params.set('leadSourceId', String(this.filterSourceId));
+    if (this.filterCounsellorId) params.set('assignedToUserId', String(this.filterCounsellorId));
+    if (this.activeChip() === 'today' || this.activeChip() === 'overdue') {
+      params.set('dueFilter', this.activeChip()!);
+    }
+    return params.toString();
+  }
+
+  exportExcel() {
+    this.exporting.set('excel');
+    if (this.activeTab() === 'applications') {
+      const rows = this.applications().map(a => ({
+        'Application No': a.applicationNo,
+        'Applicant': `${a.firstName} ${a.lastName || ''}`.trim(),
+        'Guardian': a.guardianName,
+        'Phone': a.phone,
+        'Email': a.email || '',
+        'Course': this.programName(a.programId),
+        'Status': this.appStatusLabel(a.status)
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Applications');
+      XLSX.writeFile(wb, `admissions_applications_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      this.exporting.set(null);
+      this.toast.success('Applications Excel report downloaded.');
+      return;
+    }
+
+    const qs = this.buildEnquiryFilterParams();
+    this.http.get<any[]>(`${environment.apiBaseUrl}/admission/enquiries/export${qs ? '?' + qs : ''}`).subscribe({
+      next: items => {
+        const rows = items.map(e => ({
+          'Enquiry No': e.enquiryNo,
+          'Student Name': e.studentName,
+          'Course': e.programId ? this.programName(e.programId) : '',
+          'Guardian Name': e.guardianName,
+          'Phone': e.phone,
+          'Email': e.email || '',
+          'Source': e.leadSourceId ? this.sourceName(e.leadSourceId) : '',
+          'Next Follow-Up': e.nextFollowUpDate ? new Date(e.nextFollowUpDate).toLocaleDateString() : '',
+          'Status': this.enquiryStatusLabel(e.status),
+          'Notes': e.notes || ''
+        }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Enquiries');
+        XLSX.writeFile(wb, `admissions_enquiries_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        this.exporting.set(null);
+        this.toast.success('Enquiries Excel report downloaded.');
+      },
+      error: () => {
+        this.exporting.set(null);
+        this.toast.error('Failed to export Excel report.');
+      }
+    });
+  }
+
+  exportPdf() {
+    this.exporting.set('pdf');
+    const tenantName = this.auth.currentUser()?.tenantName || 'SchoolERP';
+    const generatedAt = new Date().toLocaleString();
+
+    if (this.activeTab() === 'applications') {
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+      doc.setFontSize(15);
+      doc.text(`${tenantName} — Admissions Applications Report`, 40, 38);
+      doc.setFontSize(9);
+      doc.setTextColor(100);
+      doc.text(`Generated: ${generatedAt}  |  Total Records: ${this.applications().length}`, 40, 54);
+
+      autoTable(doc, {
+        startY: 68,
+        head: [['App No', 'Applicant', 'Guardian', 'Phone', 'Course', 'Status']],
+        body: this.applications().map(a => [
+          a.applicationNo,
+          `${a.firstName} ${a.lastName || ''}`.trim(),
+          a.guardianName,
+          a.phone,
+          this.programName(a.programId),
+          this.appStatusLabel(a.status)
+        ]),
+        styles: { fontSize: 9, cellPadding: 6 },
+        headStyles: { fillColor: [37, 99, 235] }
+      });
+
+      doc.save(`admissions_applications_${new Date().toISOString().slice(0, 10)}.pdf`);
+      this.exporting.set(null);
+      this.toast.success('Applications PDF report downloaded.');
+      return;
+    }
+
+    const qs = this.buildEnquiryFilterParams();
+    this.http.get<any[]>(`${environment.apiBaseUrl}/admission/enquiries/export${qs ? '?' + qs : ''}`).subscribe({
+      next: items => {
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+        doc.setFontSize(15);
+        doc.text(`${tenantName} — Admissions & Enquiry Report`, 40, 38);
+        doc.setFontSize(9);
+        doc.setTextColor(100);
+        doc.text(`Generated: ${generatedAt}  |  Total Records: ${items.length}`, 40, 54);
+
+        autoTable(doc, {
+          startY: 68,
+          head: [['Enquiry No', 'Student', 'Course', 'Guardian', 'Phone', 'Source', 'Next Follow-Up', 'Status']],
+          body: items.map(e => [
+            e.enquiryNo,
+            e.studentName,
+            e.programId ? this.programName(e.programId) : '—',
+            e.guardianName,
+            e.phone,
+            e.leadSourceId ? this.sourceName(e.leadSourceId) : '—',
+            e.nextFollowUpDate ? new Date(e.nextFollowUpDate).toLocaleDateString() : '—',
+            this.enquiryStatusLabel(e.status)
+          ]),
+          styles: { fontSize: 8.5, cellPadding: 5 },
+          headStyles: { fillColor: [37, 99, 235] }
+        });
+
+        doc.save(`admissions_enquiries_${new Date().toISOString().slice(0, 10)}.pdf`);
+        this.exporting.set(null);
+        this.toast.success('Enquiries PDF report downloaded.');
+      },
+      error: () => {
+        this.exporting.set(null);
+        this.toast.error('Failed to export PDF report.');
+      }
     });
   }
 }

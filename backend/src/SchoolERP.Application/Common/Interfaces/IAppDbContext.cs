@@ -70,6 +70,8 @@ public interface IAppDbContext
     DbSet<Guardian> Guardians { get; }
     DbSet<StudentGuardian> StudentGuardians { get; }
     DbSet<Enrollment> Enrollments { get; }
+    DbSet<StudentDocument> StudentDocuments { get; }
+    DbSet<StudentStatusHistory> StudentStatusHistories { get; }
 
     // Fee
     DbSet<FeeHead> FeeHeads { get; }
@@ -84,6 +86,7 @@ public interface IAppDbContext
     DbSet<AttendanceSession> AttendanceSessions { get; }
     DbSet<StudentAttendance> StudentAttendances { get; }
     DbSet<Holiday> Holidays { get; }
+    DbSet<AttendanceAudit> AttendanceAudits { get; }
 
     // Timetable
     DbSet<Period> Periods { get; }

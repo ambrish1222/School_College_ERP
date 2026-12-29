@@ -24,6 +24,21 @@ public record CreateEnquiryRequest(
     string? Notes,
     DateTime? NextFollowUpDate,
     bool AllowDuplicate = false);
+public record BulkEnquiryRow(
+    string? StudentName,
+    string? GuardianName,
+    string? Phone,
+    string? Email,
+    string? ProgramName,
+    string? LeadSourceName,
+    DateTime? NextFollowUpDate,
+    string? Notes);
+public record BulkImportEnquiriesRequest(
+    int CampusId,
+    int AcademicYearId,
+    bool AllowDuplicate,
+    List<BulkEnquiryRow> Rows);
+public record BulkImportRowError(int Row, string Message);
 public record CreateFollowUpRequest(string Mode, string Notes, string? Outcome, DateTime? NextFollowUpDate, EnquiryStatus? NextStatus);
 public record MarkLostRequest(string Reason);
 public record ConvertToApplicationRequest(long ProgramId, DateOnly? DateOfBirth, byte? Gender);
@@ -105,10 +120,171 @@ public class AdmissionController : ControllerBase
         [FromQuery] long? assignedToUserId,
         [FromQuery] string? dueFilter)
     {
-        var q = _db.Enquiries.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(query.Search))
+        var q = BuildEnquiryQuery(query.Search, status, programId, leadSourceId, assignedToUserId, dueFilter);
+        var total = await q.CountAsync();
+        var items = await q.OrderByDescending(e => e.CreatedAt)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToListAsync();
+
+        return Ok(new PagedResult<Enquiry>(items, total, query.Page, query.PageSize));
+    }
+
+    [HttpGet("enquiries/export")]
+    [HasPermission(Permissions.AdmissionsView)]
+    public async Task<IActionResult> ExportEnquiries(
+        [FromQuery] string? search,
+        [FromQuery] EnquiryStatus? status,
+        [FromQuery] long? programId,
+        [FromQuery] long? leadSourceId,
+        [FromQuery] long? assignedToUserId,
+        [FromQuery] string? dueFilter)
+    {
+        var q = BuildEnquiryQuery(search, status, programId, leadSourceId, assignedToUserId, dueFilter);
+        var items = await q.OrderByDescending(e => e.CreatedAt).ToListAsync();
+        return Ok(items);
+    }
+
+    [HttpPost("enquiries/bulk")]
+    [HasPermission(Permissions.AdmissionsManage)]
+    public async Task<IActionResult> BulkImportEnquiries([FromBody] BulkImportEnquiriesRequest req)
+    {
+        if (!_tenant.TenantId.HasValue)
         {
-            var s = query.Search.Trim().ToLower();
+            return BadRequest(new ProblemDetails { Title = "Please select an institution (tenant) workspace before importing enquiries." });
+        }
+
+        if (req.Rows is null || req.Rows.Count == 0)
+        {
+            return BadRequest(new ProblemDetails { Title = "No rows provided for import." });
+        }
+
+        var campusId = req.CampusId > 0
+            ? req.CampusId
+            : await _db.Campuses.Select(c => c.Id).FirstOrDefaultAsync();
+        var academicYearId = req.AcademicYearId > 0
+            ? req.AcademicYearId
+            : await _db.AcademicYears.OrderByDescending(a => a.IsCurrent).Select(a => a.Id).FirstOrDefaultAsync();
+
+        if (campusId <= 0 || academicYearId <= 0)
+        {
+            return BadRequest(new ProblemDetails { Title = "Campus and Academic Year must be configured in Institution Masters first." });
+        }
+
+        var programs = await _db.Programs.Select(p => new { p.Id, p.Name, p.Code }).ToListAsync();
+        var programByName = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in programs)
+        {
+            if (!string.IsNullOrWhiteSpace(p.Name)) programByName.TryAdd(p.Name.Trim(), p.Id);
+            if (!string.IsNullOrWhiteSpace(p.Code)) programByName.TryAdd(p.Code.Trim(), p.Id);
+        }
+
+        var sources = await _db.LeadSources.Select(s => new { s.Id, s.Name }).ToListAsync();
+        var sourceByName = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in sources)
+        {
+            if (!string.IsNullOrWhiteSpace(s.Name)) sourceByName.TryAdd(s.Name.Trim(), s.Id);
+        }
+
+        var activePhones = (await _db.Enquiries
+            .Where(e => e.Status != EnquiryStatus.Lost && e.Status != EnquiryStatus.Converted)
+            .Select(e => e.Phone)
+            .ToListAsync())
+            .Select(p => p.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var created = new List<Enquiry>();
+        var errors = new List<BulkImportRowError>();
+
+        for (var i = 0; i < req.Rows.Count; i++)
+        {
+            var rowNum = i + 1;
+            var row = req.Rows[i];
+            var studentName = row.StudentName?.Trim() ?? string.Empty;
+            var guardianName = row.GuardianName?.Trim() ?? string.Empty;
+            var phone = row.Phone?.Trim() ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(studentName) || string.IsNullOrWhiteSpace(guardianName) || string.IsNullOrWhiteSpace(phone))
+            {
+                errors.Add(new BulkImportRowError(rowNum, "StudentName, GuardianName, and Phone are required."));
+                continue;
+            }
+
+            if (!req.AllowDuplicate && activePhones.Contains(phone))
+            {
+                errors.Add(new BulkImportRowError(rowNum, $"Duplicate active enquiry for phone {phone}."));
+                continue;
+            }
+
+            long? programId = null;
+            if (!string.IsNullOrWhiteSpace(row.ProgramName) && programByName.TryGetValue(row.ProgramName.Trim(), out var pid))
+            {
+                programId = pid;
+            }
+
+            long? leadSourceId = null;
+            if (!string.IsNullOrWhiteSpace(row.LeadSourceName) && sourceByName.TryGetValue(row.LeadSourceName.Trim(), out var sid))
+            {
+                leadSourceId = sid;
+            }
+
+            var seqNo = await NextSequenceAsync("ENQUIRY", "ENQ-");
+            var enquiry = new Enquiry
+            {
+                CampusId = campusId,
+                AcademicYearId = academicYearId,
+                EnquiryNo = seqNo,
+                StudentName = studentName,
+                GuardianName = guardianName,
+                Phone = phone,
+                Email = string.IsNullOrWhiteSpace(row.Email) ? null : row.Email.Trim(),
+                ProgramId = programId,
+                LeadSourceId = leadSourceId,
+                AssignedToUserId = _tenant.UserId,
+                Notes = string.IsNullOrWhiteSpace(row.Notes) ? null : row.Notes.Trim(),
+                NextFollowUpDate = row.NextFollowUpDate,
+                Status = EnquiryStatus.New
+            };
+            _db.Enquiries.Add(enquiry);
+            created.Add(enquiry);
+            activePhones.Add(phone);
+        }
+
+        if (created.Count > 0)
+        {
+            await _db.SaveChangesAsync();
+            foreach (var e in created)
+            {
+                _db.StatusHistories.Add(new StatusHistory
+                {
+                    EntityType = "Enquiry",
+                    EntityId = e.Id,
+                    FromStatus = null,
+                    ToStatus = "New",
+                    ChangedByUserId = _tenant.UserId,
+                    ChangedByName = _tenant.UserEmail,
+                    ChangedOn = DateTime.UtcNow,
+                    Notes = "Bulk imported"
+                });
+            }
+            await _db.SaveChangesAsync();
+        }
+
+        return Ok(new { importedCount = created.Count, skippedCount = errors.Count, errors });
+    }
+
+    private IQueryable<Enquiry> BuildEnquiryQuery(
+        string? search,
+        EnquiryStatus? status,
+        long? programId,
+        long? leadSourceId,
+        long? assignedToUserId,
+        string? dueFilter)
+    {
+        var q = _db.Enquiries.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim().ToLower();
             q = q.Where(e =>
                 e.StudentName.ToLower().Contains(s) ||
                 e.GuardianName.ToLower().Contains(s) ||
@@ -134,14 +310,7 @@ public class AdmissionController : ControllerBase
                 q = q.Where(e => e.NextFollowUpDate!.Value < today);
             }
         }
-
-        var total = await q.CountAsync();
-        var items = await q.OrderByDescending(e => e.CreatedAt)
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
-            .ToListAsync();
-
-        return Ok(new PagedResult<Enquiry>(items, total, query.Page, query.PageSize));
+        return q;
     }
 
     [HttpPost("enquiries")]
