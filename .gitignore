@@ -12,3 +12,6 @@ node_modules/
 .angular/
 dist/
 /.vscode
+/database/SchoolERP/SchoolERP.dbmdl
+/database/SchoolERP/SchoolERP.jfm
+/database/SchoolERP/SchoolERP.sqlproj
